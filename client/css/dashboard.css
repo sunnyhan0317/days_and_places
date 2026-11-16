@@ -1,0 +1,27 @@
+.dp-navbar {
+  background: var(--dp-surface);
+  border-bottom: 1px solid var(--dp-line);
+}
+.dp-avatar {
+  width: 44px; height: 44px; border-radius: 50%;
+  object-fit: cover; border: 2px solid var(--dp-line);
+}
+.dp-avatar-fallback {
+  width: 44px; height: 44px; border-radius: 50%;
+  background: var(--dp-sage); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 500;
+}
+.dp-section-title {
+  font-family: "Noto Serif TC", Georgia, serif;
+  color: var(--dp-tea-dark);
+  font-size: 1.15rem;
+}
+.dp-empty {
+  border: 1px dashed var(--dp-line);
+  border-radius: var(--dp-radius);
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--dp-muted);
+  background: rgba(255, 253, 248, 0.6);
+}

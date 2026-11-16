@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+  <link href="/css/dashboard.css" rel="stylesheet">
+  <link href="/css/trips.css" rel="stylesheet">
+  <title>個人首頁 | Days &amp; Places</title>
+</head>
+<body>
+  <nav class="dp-navbar py-3">
+    <div class="container d-flex align-items-center justify-content-between">
+      <a href="/dashboard.html" class="dp-brand h4 mb-0 text-decoration-none">Days <span class="amp">&amp;</span> Places</a>
+      <button id="logout-btn" class="btn btn-dp-outline btn-sm">登出</button>
+    </div>
+  </nav>
+
+  <main class="container py-4 py-md-5">
+    <div id="page-error" class="alert alert-warning d-none">資料載入失敗，請稍後重新整理。</div>
+
+    <div id="dashboard-content" class="d-none">
+      <section class="dp-card p-4 mb-4 d-flex align-items-center gap-3">
+        <img id="user-avatar" class="dp-avatar d-none" alt="頭像">
+        <span id="user-avatar-fallback" class="dp-avatar-fallback d-none"></span>
+        <div>
+          <h1 class="h4 mb-1">你好，<span data-user-name></span></h1>
+          <div id="user-email" class="text-muted-dp small"></div>
+        </div>
+      </section>
+
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="dp-section-title mb-0">我建立的旅行計畫</h2>
+        <a href="/create-trip.html" class="btn btn-dp btn-sm">建立新旅行計畫</a>
+      </div>
+      <div id="owned-trips" class="row g-3 mb-4"></div>
+
+      <h2 class="dp-section-title mb-3">我加入的旅行計畫</h2>
+      <div id="joined-trips" class="row g-3 mb-4"></div>
+
+      <h2 class="dp-section-title mb-3">待處理的加入申請</h2>
+      <div class="dp-empty">目前沒有待處理的申請。加入申請功能將在 Phase 6 提供。</div>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

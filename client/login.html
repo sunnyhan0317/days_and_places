@@ -13,11 +13,12 @@
     <div class="dp-card mx-auto p-4 p-md-5 text-center" style="max-width: 420px;">
       <h1 class="dp-brand h2 mb-2">Days <span class="amp">&amp;</span> Places</h1>
       <p class="text-muted-dp mb-4">使用 Google 帳號登入</p>
-      <!-- Phase 2 才會串接 Google OAuth，目前不提供假登入 -->
-      <button class="btn btn-dp w-100" disabled>使用 Google 登入（Phase 2 啟用）</button>
-      <div class="mt-4"><span id="health-status" class="status-pill">檢查連線中…</span></div>
+      <div id="login-error" class="alert alert-warning d-none text-start" role="alert"></div>
+      <a href="/api/auth/google" class="btn btn-dp w-100">使用 Google 登入</a>
+      <p class="small text-muted-dp mt-4 mb-0">我們不會取得你的 Google 密碼，也不會在登入時存取你的試算表。</p>
     </div>
   </main>
-  <script src="/js/health.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/login.js"></script>
 </body>
 </html>
