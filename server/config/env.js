@@ -10,10 +10,14 @@ const env = {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     redirectUri: process.env.GOOGLE_REDIRECT_URI,
   },
+  // Phase 4A：只有實際呼叫 Apps Script 時才檢查，因此啟動時不強制
+  appsScript: {
+    url: process.env.APPS_SCRIPT_URL,
+    hmacSecret: process.env.APPS_SCRIPT_HMAC_SECRET,
+  },
 };
 env.isProd = env.nodeEnv === 'production';
 
-// 目前階段必要的環境變數；其他變數在對應階段才檢查
 const required = {
   MONGODB_URI: env.mongodbUri,
   SESSION_SECRET: env.sessionSecret,

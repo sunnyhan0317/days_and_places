@@ -1,13 +1,14 @@
 {
   "name": "days-and-places",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Days & Places - 多人協作旅行行程規劃平台",
   "main": "server/app.js",
   "private": true,
   "engines": { "node": ">=18.11" },
   "scripts": {
     "start": "node server/app.js",
-    "dev": "node --watch server/app.js"
+    "dev": "node --watch server/app.js",
+    "test:gas": "node scripts/test-apps-script.js"
   },
   "dependencies": {
     "connect-mongo": "^5.1.0",
