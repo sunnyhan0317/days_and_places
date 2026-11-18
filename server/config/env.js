@@ -1,5 +1,7 @@
 require('dotenv').config();
 
+const redirectUri = process.env.GOOGLE_REDIRECT_URI;
+
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 3000,
@@ -8,13 +10,18 @@ const env = {
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    redirectUri: process.env.GOOGLE_REDIRECT_URI,
+    redirectUri,
+    // Owner 授權 Sheets 的回呼網址；未設定時由登入回呼網址的網域推算
+    sheetsRedirectUri:
+      process.env.GOOGLE_SHEETS_REDIRECT_URI ||
+      (redirectUri ? new URL('/api/google/callback', redirectUri).toString() : undefined),
   },
-  // Phase 4A：只有實際呼叫 Apps Script 時才檢查，因此啟動時不強制
   appsScript: {
     url: process.env.APPS_SCRIPT_URL,
     hmacSecret: process.env.APPS_SCRIPT_HMAC_SECRET,
   },
+  tokenEncKey: process.env.TOKEN_ENC_KEY,
+  platformEmail: (process.env.PLATFORM_GOOGLE_EMAIL || '').trim().toLowerCase(),
 };
 env.isProd = env.nodeEnv === 'production';
 

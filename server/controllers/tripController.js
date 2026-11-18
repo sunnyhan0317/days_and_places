@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Trip = require('../models/Trip');
 const Membership = require('../models/Membership');
 const ActivityLog = require('../models/ActivityLog');
+const DataSource = require('../models/DataSource');
 
 const MAX_OWNED_TRIPS = 20;
 const MAX_TRIP_DAYS = 366;
@@ -48,8 +49,8 @@ function validateTripInput(body) {
   return { value, errors };
 }
 
-// Phase 4 會依 DataSources 實際狀態計算；目前尚無任何資料來源
-function serializeTrip(trip, role) {
+// sheetStatus：not_connected / pending / active / not_found / schema_invalid / unreachable
+function serializeTrip(trip, role, sheetStatus = 'not_connected') {
   return {
     id: trip.id,
     title: trip.title,
@@ -59,7 +60,7 @@ function serializeTrip(trip, role) {
     description: trip.description,
     coverUrl: trip.coverUrl,
     sheetMode: trip.sheetMode,
-    sheetStatus: 'not_connected',
+    sheetStatus,
     role,
   };
 }
@@ -79,7 +80,6 @@ async function createTrip(req, res, next) {
     }
 
     let trip;
-    // 旅行、Owner 成員關係、操作紀錄必須同時成功或同時失敗
     await session.withTransaction(async () => {
       [trip] = await Trip.create([{ ...value, ownerId: req.user._id }], { session });
       await Membership.create(
@@ -100,18 +100,22 @@ async function createTrip(req, res, next) {
   }
 }
 
-// GET /api/trips：我建立的 / 我加入的
+// GET /api/trips
 async function listTrips(req, res, next) {
   try {
     const memberships = await Membership.find({ userId: req.user._id, status: 'active' })
       .populate('tripId')
       .sort({ createdAt: -1 });
 
+    const live = memberships.filter((m) => m.tripId && m.tripId.status === 'active');
+    const sources = await DataSource.find({ tripId: { $in: live.map((m) => m.tripId._id) } }).select('tripId status');
+    const statusByTrip = new Map(sources.map((s) => [String(s.tripId), s.status]));
+
     const owned = [];
     const joined = [];
-    for (const m of memberships) {
-      if (!m.tripId || m.tripId.status !== 'active') continue;
-      (m.role === 'Owner' ? owned : joined).push(serializeTrip(m.tripId, m.role));
+    for (const m of live) {
+      const item = serializeTrip(m.tripId, m.role, statusByTrip.get(String(m.tripId._id)) || 'not_connected');
+      (m.role === 'Owner' ? owned : joined).push(item);
     }
     res.json({ ok: true, owned, joined });
   } catch (err) {
@@ -119,14 +123,18 @@ async function listTrips(req, res, next) {
   }
 }
 
-// GET /api/trips/:id（需為有效成員）
+// GET /api/trips/:id
 async function getTrip(req, res, next) {
   try {
     await req.trip.populate('ownerId', 'name avatar');
     const owner = req.trip.ownerId;
+    const ds = await DataSource.findOne({ tripId: req.trip._id }).select('status');
     res.json({
       ok: true,
-      trip: { ...serializeTrip(req.trip, req.membership.role), owner: { name: owner.name, avatar: owner.avatar } },
+      trip: {
+        ...serializeTrip(req.trip, req.membership.role, ds ? ds.status : 'not_connected'),
+        owner: { name: owner.name, avatar: owner.avatar },
+      },
     });
   } catch (err) {
     next(err);

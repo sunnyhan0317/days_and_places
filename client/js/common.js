@@ -19,8 +19,16 @@ function tripDays(start, end) {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
 }
 
+const SHEET_STATUS_TEXT = {
+  not_connected: '尚未連結',
+  pending: '建立中',
+  active: '已連結',
+  not_found: '無法存取',
+  schema_invalid: '格式錯誤',
+  unreachable: '暫時無法讀取',
+};
 function sheetStatusText(status) {
-  return status === 'not_connected' ? 'Google Sheets：尚未連結（Phase 4 開放）' : 'Google Sheets：已連結';
+  return `Google Sheets：${SHEET_STATUS_TEXT[status] || status}`;
 }
 
 function renderTripCard(trip, opts = {}) {

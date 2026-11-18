@@ -44,6 +44,7 @@ async function start() {
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/users', require('./routes/users'));
   app.use('/api/trips', require('./routes/trips'));
+  app.use('/api/google', require('./routes/google'));
   app.use('/api', notFoundApi);
 
   // ---- 前端靜態檔 ----
