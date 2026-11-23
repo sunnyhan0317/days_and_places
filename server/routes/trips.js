@@ -4,7 +4,8 @@ const { loadMembership, requireOwner } = require('../middleware/tripAccess');
 const { createTrip, listTrips, getTrip, archiveTrip } = require('../controllers/tripController');
 const { getDataSource, createDataSource, linkDataSource, unlinkDataSource, upgradeDataSource } = require('../controllers/dataSourceController');
 const { getSchedule, getNotes } = require('../controllers/scheduleController');
-const { listMembers } = require('../controllers/memberController');
+const { listMembers, listMembersAdmin, changeRole, revokeMember, retryShare, syncPermissions } = require('../controllers/memberController');
+const join = require('../controllers/joinController');
 
 const router = express.Router();
 
@@ -28,5 +29,18 @@ router.post('/:id/data-source/upgrade', loadMembership, requireOwner, upgradeDat
 router.get('/:id/schedule', loadMembership, getSchedule);
 router.get('/:id/notes', loadMembership, getNotes);
 router.get('/:id/members', loadMembership, listMembers);
+
+// 多人協作（Phase 6，僅 Owner）：邀請連結、審核加入申請、成員管理、試算表權限對帳
+router.get('/:id/invite', loadMembership, requireOwner, join.getInvite);
+router.post('/:id/invite', loadMembership, requireOwner, join.createInvite);
+router.delete('/:id/invite', loadMembership, requireOwner, join.disableInvite);
+router.get('/:id/requests', loadMembership, requireOwner, join.listRequests);
+router.post('/:id/requests/:rid/approve', loadMembership, requireOwner, join.approveRequest);
+router.post('/:id/requests/:rid/reject', loadMembership, requireOwner, join.rejectRequest);
+router.get('/:id/members/admin', loadMembership, requireOwner, listMembersAdmin);
+router.patch('/:id/members/:mid', loadMembership, requireOwner, changeRole);
+router.post('/:id/members/:mid/revoke', loadMembership, requireOwner, revokeMember);
+router.post('/:id/members/:mid/retry-share', loadMembership, requireOwner, retryShare);
+router.post('/:id/sync-permissions', loadMembership, requireOwner, syncPermissions);
 
 module.exports = router;

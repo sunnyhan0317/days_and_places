@@ -15,6 +15,10 @@ const tripSchema = new mongoose.Schema(
     // Owner 在建立時選擇的 Sheets 方式，Phase 4 才會實際執行
     sheetMode: { type: String, enum: ['new', 'existing'], required: true },
     status: { type: String, enum: ['active', 'archived', 'deleted'], default: 'active' },
+    // Phase 6：邀請連結。只存雜湊用於比對；加密後的原文供 Owner 重新查看連結（見 invite.js / crypto.js）
+    inviteEnabled: { type: Boolean, default: false },
+    inviteTokenHash: { type: String, unique: true, sparse: true, select: false },
+    inviteTokenEnc: { type: String, select: false },
   },
   { timestamps: true }
 );

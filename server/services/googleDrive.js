@@ -143,6 +143,27 @@ async function shareWithPlatform(userId, fileId, platformEmail) {
   return data.id;
 }
 
+async function listPermissions(userId, fileId) {
+  const data = await googleRequest(userId, {
+    url: `${DRIVE}/${encodeURIComponent(fileId)}/permissions`,
+    params: { fields: 'permissions(id,emailAddress,role,type)', pageSize: 100 },
+  });
+  return data.permissions || [];
+}
+
+// 授予某人「編輯者」。不寄通知信
+const grantWriter = shareWithPlatform;
+
+// 關閉「編輯者可再分享」，避免 Editor 自行把試算表分享給網站成員名單以外的人
+async function setWritersCanShare(userId, fileId, value) {
+  await googleRequest(userId, {
+    url: `${DRIVE}/${encodeURIComponent(fileId)}`,
+    method: 'PATCH',
+    params: { fields: 'id' },
+    data: { writersCanShare: !!value },
+  });
+}
+
 async function deleteFile(userId, fileId) {
   await googleRequest(userId, { url: `${DRIVE}/${encodeURIComponent(fileId)}`, method: 'DELETE' });
 }
@@ -230,6 +251,9 @@ module.exports = {
   deleteFile,
   getFileInfo,
   removePermission,
+  listPermissions,
+  grantWriter,
+  setWritersCanShare,
   ensurePlatformAccess,
   checkAuthHealth,
   revokeAndForget,

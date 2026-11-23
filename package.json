@@ -1,13 +1,18 @@
 {
   "name": "days-and-places",
-  "version": "0.4.0",
+  "version": "0.7.0",
   "description": "Days & Places - 多人協作旅行行程規劃平台",
   "main": "server/app.js",
   "private": true,
-  "engines": { "node": ">=18.11" },
+  "engines": {
+    "node": ">=18.11"
+  },
   "scripts": {
     "start": "node server/app.js",
     "dev": "node --watch server/app.js",
+    "test": "npm run test:phase6 && npm run audit",
+    "test:phase6": "node scripts/test-phase6.js",
+    "audit": "node scripts/security-audit.js",
     "test:gas": "node scripts/test-apps-script.js"
   },
   "dependencies": {

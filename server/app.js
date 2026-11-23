@@ -50,6 +50,8 @@ async function start() {
   app.use('/api/users', require('./routes/users'));
   app.use('/api/trips', require('./routes/trips'));
   app.use('/api/google', require('./routes/google'));
+  app.use('/api/invites', require('./routes/invites'));
+  app.use('/api/requests', require('./routes/requests'));
   app.use('/api/maps', require('./routes/maps'));
   app.use('/api', notFoundApi);
 

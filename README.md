@@ -1,23 +1,78 @@
 # Days & Places
 
-以 Google Sheets 為行程資料來源，結合 Google Apps Script、MongoDB 與 Google OAuth 的多人協作旅行規劃網站。
+多人協作旅行行程規劃網站。行程資料存放在 **Google Sheets**，由 **Google Apps Script** 負責驗證與時間衝突檢查；網站負責登入、成員與權限管理，並以時間軸與地圖唯讀呈現行程。
 
-## 目前進度
-Phase 1：專案初始化（Express + MongoDB 連線 + 基本頁面骨架）
+> 網站**不提供任何行程內容的新增、修改、刪除功能**（Owner、Editor、Viewer 皆同）。行程只能在 Google Sheets 編輯。
+
+課程：計算機與雲端應用（個人作業）
+
+## 架構
+```
+瀏覽器（僅持有 Session Cookie）
+   │
+Express（登入、成員身分、角色檢查）
+   ├─ MongoDB Atlas：使用者、旅行、成員、加入申請、活動紀錄、加密後的授權
+   ├─ Google OAuth 2.0 / Drive API：登入、建立試算表、分享權限
+   └─ Apps Script Web App（HMAC 簽章）
+          └─ Google Sheets：TripInfo / Schedule / Notes / Settings
+```
+
+## 技術
+| 項目 | 使用 |
+|------|------|
+| 前端 | HTML / CSS / JavaScript / Bootstrap 5 |
+| 後端 | Node.js、Express、Mongoose |
+| 資料庫 | MongoDB Atlas（只存使用者與權限，不存行程） |
+| 驗證 | Google OAuth 2.0（state + PKCE、ID Token 驗證） |
+| 行程資料 | Google Sheets + Google Apps Script |
+| 權限同步 | Google Drive API |
+| 地圖 | Google Maps URLs、Maps Embed API（選用） |
+| 部署 | Render |
+
+## 角色與加入流程
+- **Owner**：建立旅行、連結試算表、產生邀請連結、審核申請、管理成員。
+- **Editor**：網站可瀏覽；擁有 Google Sheets 編輯權限。
+- **Viewer**：網站唯讀；沒有試算表編輯權限。
+
+邀請連結 → 登入 → 送出申請（Pending）→ Owner 核准（指定 Editor／Viewer）或拒絕。被撤銷的成員必須重新申請。Owner 不能被改角色或撤銷。
+
+## 安全設計
+- 前端沒有任何密鑰；Google Client Secret、Refresh Token、資料庫連線字串只存在後端。
+- Refresh Token 以 AES-256-GCM 加密，並綁定擁有者 ID。
+- 每個旅行 API 都由後端檢查成員身分與角色；非成員一律回 404。
+- Apps Script 請求以 HMAC-SHA256 簽章，含時間窗、nonce 防重放與旅行綁定檢查。
+- 邀請連結只存雜湊與密文；重新產生後舊連結立即失效。
+- 網站權限優先於 Google 權限；Google 同步失敗會標示並可重試，也可用「檢查並同步」對帳。
+- 加上 helmet（CSP）、Origin 檢查、HttpOnly／SameSite／Secure Cookie。
 
 ## 本機執行
 ```bash
 npm install
-cp .env.example .env     # 填入 MONGODB_URI
-npm run dev
+cp .env.example .env    # 依說明填入各項設定
+npm run dev             # http://localhost:3000
 ```
-- 首頁：http://localhost:3000
-- 健康檢查：http://localhost:3000/api/health（資料庫連上時回傳 `{"ok":true,...}`）
+各環境變數的取得方式見 `.env.example`；Apps Script 的部署見 `apps-script/README.md`。
 
-## 結構
-- `client/`  前端（HTML/CSS/JS/Bootstrap），目前由 Express 一併提供
-- `server/`  Express API、Mongoose 模型、服務
-- `apps-script/`  Google Apps Script 專案（Phase 4）
+## 測試
+```bash
+npm test                # 協作邏輯測試 + 靜態安全檢查（不需連網）
+```
+手動驗收清單：`docs/TEST_CHECKLIST.md`
 
-## 安全提醒
-`.env` 已列入 `.gitignore`，不可上傳 GitHub。
+## 部署
+見 `docs/DEPLOY.md` 與 `render.yaml`。
+
+## 目錄
+```
+client/          前端頁面、JS、CSS
+server/          routes、controllers、models、services、middleware、utils
+apps-script/     Google Apps Script 原始碼（Code / SheetsService / Validation / MapLinks / Conflicts）
+scripts/         測試與安全檢查
+docs/            部署與驗收文件
+```
+
+## 已知限制
+- Google OAuth 同意畫面為「測試中」，只有測試使用者清單內的帳號能登入（上限 100 人）。
+- Render 免費方案閒置會休眠，首次開啟較慢。
+- 地圖與時間軸為單向連動（時間軸 → 地圖）。
+- Apps Script 在平台專用的 Google 帳號下執行，受 Google 每日配額限制。

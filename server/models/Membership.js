@@ -8,6 +8,10 @@ const membershipSchema = new mongoose.Schema(
     status: { type: String, enum: ['active', 'revoked'], default: 'active' },
     joinedAt: { type: Date, default: Date.now },
     revokedAt: { type: Date },
+    // Phase 6：Google 試算表編輯權限的同步狀態（網站權限與試算表權限是兩件事，分開追蹤）
+    sheetShareStatus: { type: String, enum: ['none', 'granted', 'failed', 'revoke_failed'], default: 'none' },
+    sheetShareError: { type: String, default: '' },
+    sheetPermissionId: { type: String, default: '' },
   },
   { timestamps: true }
 );

@@ -1,0 +1,39 @@
+# Render Blueprint：Render 控制台 → New → Blueprint → 選這個 GitHub repo
+# 祕密值（sync: false）不寫在檔案裡，請在 Render 控制台的 Environment 頁手動填入
+services:
+  - type: web
+    name: days-and-places
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20
+      - key: MONGODB_URI
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: GOOGLE_SHEETS_REDIRECT_URI
+        sync: false
+      - key: TOKEN_ENC_KEY
+        sync: false
+      - key: PLATFORM_GOOGLE_EMAIL
+        sync: false
+      - key: APPS_SCRIPT_URL
+        sync: false
+      - key: APPS_SCRIPT_HMAC_SECRET
+        sync: false
+      - key: PICKER_API_KEY
+        sync: false
+      - key: MAPS_EMBED_API_KEY
+        sync: false

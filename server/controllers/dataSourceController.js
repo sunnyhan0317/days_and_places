@@ -3,6 +3,7 @@ const DataSource = require('../models/DataSource');
 const GoogleCredential = require('../models/GoogleCredential');
 const ActivityLog = require('../models/ActivityLog');
 const google = require('../services/googleDrive');
+const sheetAccess = require('../services/sheetAccess');
 const { callAppsScript, AppsScriptError } = require('../services/appsScript');
 const { describe, dropCache } = require('../services/tripData');
 
@@ -184,6 +185,7 @@ async function createDataSource(req, res, next) {
     });
     await ds.save();
     dropCache(trip._id);
+    await sheetAccess.grantAllEditors(trip).catch((e) => console.error('[sheetAccess] 補發 Editor 權限失敗：', e.message));
 
     await ActivityLog.create({
       tripId: trip._id, actorId: owner._id, action: 'datasource.create',
@@ -313,6 +315,12 @@ async function linkDataSource(req, res, next) {
     keep = true;
     dropCache(trip._id);
 
+    // 換成另一份試算表：舊的那份移除所有成員權限，新的那份補發權限給既有 Editor
+    if (oldSnapshot) {
+      const rv = await sheetAccess.revokeAllForUnlink(trip, oldSnapshot).catch(() => ({ failed: 1 }));
+      if (rv.failed) init.warnings = [...(init.warnings || []), 'MEMBER_PERMISSION_REMOVE_FAILED'];
+    }
+    await sheetAccess.grantAllEditors(trip).catch((e) => console.error('[sheetAccess] 補發 Editor 權限失敗：', e.message));
     const releaseWarnings = oldSnapshot ? await releaseOldSource(owner._id, oldSnapshot) : [];
 
     await ActivityLog.create({
@@ -353,6 +361,9 @@ async function unlinkDataSource(req, res, next) {
 
     const warnings = [];
     if (ds.spreadsheetId) {
+      // 先移除所有成員在這份試算表的權限，再解除連結
+      const rv = await sheetAccess.revokeAllForUnlink(trip, ds);
+      if (rv.failed) warnings.push('MEMBER_PERMISSION_REMOVE_FAILED');
       try {
         await callAppsScript('removeTrigger', ds.spreadsheetId);
       } catch (e) {

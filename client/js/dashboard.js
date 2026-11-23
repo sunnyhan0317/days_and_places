@@ -1,4 +1,6 @@
 (async function () {
+  // 未登入點邀請連結：先記住邀請碼（只存在這個分頁），登入回來後再繼續申請流程
+  try { const q = new URLSearchParams(location.search).get('invite'); if (/^[0-9a-f]{48}$/.test(q || '')) sessionStorage.setItem('dp_pending_invite', q); } catch (e) { /* ignore */ }
   const { status, data } = await apiFetch('/api/users/me');
   if (status === 401) return location.replace('/login.html');
   if (!data || !data.ok) {
@@ -57,4 +59,7 @@
   }
 
   loadTrips();
+  DPRequests.initInvite(document.getElementById('invite-box'), loadTrips);
+  DPRequests.renderPending(document.getElementById('pending-requests'), '/api/requests/pending', { showTrip: true, onChange: loadTrips });
+  DPRequests.renderMine(document.getElementById('my-requests-section'), document.getElementById('my-requests'));
 })();

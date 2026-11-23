@@ -11,6 +11,7 @@
 
   const t = data.trip;
   const isOwner = t.role === 'Owner';
+  if (isOwner) { const a = document.getElementById('members-admin-link'); if (a) { a.href = `/members.html?id=${encodeURIComponent(t.id)}`; a.classList.remove('d-none'); } }
   document.title = `${t.title} | Days & Places`;
   $('trip-title').textContent = t.title;
   $('trip-destination').textContent = t.destination;

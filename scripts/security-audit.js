@@ -1,0 +1,45 @@
+// 靜態安全檢查（不連網）：驗證課程規格中的硬性限制。執行：npm run audit
+const fs = require('fs');
+const path = require('path');
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]));
+let pass = 0, fail = 0;
+const ck = (n, c, x) => { c ? pass++ : fail++; console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${!c && x ? ' → ' + x : ''}`); };
+const read = (f) => fs.readFileSync(f, 'utf8');
+const client = walk('client').filter((f) => /\.(js|html)$/.test(f));
+const server = walk('server').filter((f) => f.endsWith('.js'));
+
+// 1. 前端不含祕密或後端專用設定
+const bad = ['GOOGLE_CLIENT_SECRET', 'HMAC', 'TOKEN_ENC_KEY', 'MONGODB_URI', 'refresh_token', 'SESSION_SECRET', 'mongodb+srv'];
+const leaks = client.flatMap((f) => bad.filter((b) => read(f).includes(b)).map((b) => `${f}: ${b}`));
+ck('前端程式沒有任何祕密字串', !leaks.length, leaks.join('; '));
+ck('前端沒有 mongodb / mongoose', !client.some((f) => /mongoose|mongodb/i.test(read(f))));
+
+// 2. 網站沒有行程內容的新增／修改／刪除 API
+const tripsRoutes = read('server/routes/trips.js');
+const writes = [...tripsRoutes.matchAll(/router\.(post|put|patch|delete)\('([^']+)'/g)].map((m) => `${m[1].toUpperCase()} ${m[2]}`);
+const itineraryWrites = writes.filter((w) => /schedule|notes|itinerary|places/i.test(w));
+ck('沒有行程內容的寫入路由', !itineraryWrites.length, itineraryWrites.join(', '));
+const feWrites = client.filter((f) => f.endsWith('.js')).flatMap((f) => [...read(f).matchAll(/\/(schedule|notes)[^'"`]*['"`][^)]*method:\s*['"`](POST|PUT|PATCH|DELETE)/g)].map(() => f));
+ck('前端沒有對 schedule/notes 發出寫入請求', !feWrites.length, feWrites.join(', '));
+
+// 3. 所有 /api/trips 路由都要求登入；管理類路由都要求 Owner
+ck('trips 路由整體套用 requireAuth', /router\.use\(requireAuth\)/.test(tripsRoutes));
+const adminLines = tripsRoutes.split('\n').filter((l) => /router\.(post|patch|delete|get)\('\/:id\/(invite|requests|members\/admin|members\/:mid|sync-permissions|data-source)/.test(l));
+ck('所有管理路由都有 requireOwner', adminLines.length >= 10 && adminLines.every((l) => l.includes('requireOwner')), adminLines.filter((l) => !l.includes('requireOwner')).join(' | '));
+ck('所有 /:id 路由都經過 loadMembership', tripsRoutes.split('\n').filter((l) => /router\.\w+\('\/:id/.test(l)).every((l) => l.includes('loadMembership')));
+
+// 4. 憑證與 Apps Script
+const gc = read('server/models/GoogleCredential.js');
+ck('Refresh Token 欄位預設不被查詢（select:false）', /select:\s*false/.test(gc));
+ck('伺服器端沒有 console.log 輸出 token', !server.some((f) => /console\.\w+\([^)]*(refresh|access)_?token/i.test(read(f))));
+ck('Apps Script 請求有 HMAC 簽章', /createHmac\('sha256'/.test(read('server/services/appsScript.js')));
+ck('Apps Script 專案內沒有寫死的 HMAC 密鑰', !/HMAC_SECRET\s*=\s*['"][^'"]{8,}/.test(walk('apps-script').map(read).join('\n')));
+
+// 5. 部署相關
+ck('.env 在 .gitignore', /^\.env$/m.test(read('.gitignore')));
+ck('.env.example 沒有真實密鑰（值皆為空或範例）', !/^(SESSION_SECRET|GOOGLE_CLIENT_SECRET|TOKEN_ENC_KEY|APPS_SCRIPT_HMAC_SECRET)=.+/m.test(read('.env.example')));
+ck('Session Cookie 為 httpOnly / secure(prod) / sameSite', /httpOnly:\s*true/.test(read('server/config/session.js')) && /secure:\s*env\.isProd/.test(read('server/config/session.js')) && /sameSite/.test(read('server/config/session.js')));
+ck('啟用 helmet 與 originCheck', /helmet\(/.test(read('server/app.js')) && /originCheck/.test(read('server/app.js')));
+
+console.log(`\n${pass} 通過，${fail} 失敗`);
+process.exit(fail ? 1 : 0);

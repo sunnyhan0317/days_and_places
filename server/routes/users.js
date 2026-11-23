@@ -9,4 +9,7 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ ok: true, user: { id: u.id, name: u.name, email: u.email, avatar: u.avatar } });
 });
 
+const { myRequests } = require('../controllers/joinController');
+router.get('/me/requests', requireAuth, myRequests);
+
 module.exports = router;

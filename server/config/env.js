@@ -50,4 +50,15 @@ if (env.sessionSecret.length < 32) {
   process.exit(1);
 }
 
+// production 檢查：正式環境的回呼網址必須是 https，且不可指向 localhost（否則登入會失敗）
+if (env.isProd) {
+  const bad = [['GOOGLE_REDIRECT_URI', env.google.redirectUri], ['GOOGLE_SHEETS_REDIRECT_URI', env.google.sheetsRedirectUri]].filter(([, v]) => {
+    try { const u = new URL(v); return u.protocol !== 'https:' || /^(localhost|127\.)/.test(u.hostname); } catch (e) { return true; }
+  });
+  if (bad.length) {
+    console.error(`[env] 正式環境的 ${bad.map(([k]) => k).join('、')} 必須是 https 的正式網址（不可為 localhost）`);
+    process.exit(1);
+  }
+}
+
 module.exports = env;

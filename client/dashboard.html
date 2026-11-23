@@ -31,6 +31,8 @@
         </div>
       </section>
 
+      <div id="invite-box" class="d-none mb-4"></div>
+
       <div class="d-flex align-items-center justify-content-between mb-3">
         <h2 class="dp-section-title mb-0">我建立的旅行計畫</h2>
         <a href="/create-trip.html" class="btn btn-dp btn-sm">建立新旅行計畫</a>
@@ -41,12 +43,18 @@
       <div id="joined-trips" class="row g-3 mb-4"></div>
 
       <h2 class="dp-section-title mb-3">待處理的加入申請</h2>
-      <div class="dp-empty">目前沒有待處理的申請。加入申請功能將在 Phase 6 提供。</div>
+      <div id="pending-requests" class="mb-4"></div>
+
+      <div id="my-requests-section" class="d-none">
+        <h2 class="dp-section-title mb-3">我送出的申請</h2>
+        <div id="my-requests" class="mb-4"></div>
+      </div>
     </div>
   </main>
 
   <script src="/js/api.js"></script>
   <script src="/js/common.js"></script>
+  <script src="/js/requests.js"></script>
   <script src="/js/dashboard.js"></script>
 </body>
 </html>
