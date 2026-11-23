@@ -76,3 +76,6 @@ docs/            部署與驗收文件
 - Render 免費方案閒置會休眠，首次開啟較慢。
 - 地圖與時間軸為單向連動（時間軸 → 地圖）。
 - Apps Script 在平台專用的 Google 帳號下執行，受 Google 每日配額限制。
+
+## 版權
+© 2026 Sunny Han. All rights reserved.（見 `LICENSE`）
