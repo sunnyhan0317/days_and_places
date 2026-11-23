@@ -171,7 +171,7 @@
     server: '伺服器尚未完成 Google 整合設定。',
   };
   const UNLINK_WARN = {
-    TRIGGER_REMOVE_FAILED: '無法移除試算表上的自動化觸發器（不影響使用）。',
+    TRIGGER_REMOVE_FAILED: '部分自動化設定未能清除（不影響使用）。',
     PERMISSION_REMOVE_FAILED: '無法自動移除平台帳號的存取權，請到 Google Sheets 的「共用」設定手動移除。',
   };
 
@@ -197,12 +197,12 @@
   let lastInfo = null;
 
   function pickerErrText(e) {
-    if (e && e.code === 'NOT_CONFIGURED') return '伺服器尚未設定 Google Picker（需要 PICKER_API_KEY）。';
+    if (e && e.code === 'NOT_CONFIGURED') return '目前無法使用 Google 選取器，請稍後再試。';
     if (e && e.code === 'POPUP_popup_failed_to_open') return '瀏覽器擋住了彈出視窗，請允許本站的彈出視窗後再試。';
     if (e && e.code === 'POPUP_popup_closed') return '已取消授權視窗。';
     if (e && e.code === 'SCOPE') return GAUTH_MSG.scope;
     if (e && /^TOKEN_/.test(e.code || '')) return 'Google 授權失敗，請稍後再試。';
-    return '無法載入 Google 選取器。請開啟瀏覽器開發者工具的 Console 查看原因（常見：內容安全政策、API 金鑰、JavaScript 來源設定）。';
+    return '無法載入 Google 選取器，請稍後再試。';
   }
 
   async function onLinkClick(btn, replace = false) {

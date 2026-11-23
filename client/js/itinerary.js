@@ -221,9 +221,7 @@ const DPItinerary = (function () {
       el.btnStop.classList.toggle('active', mode === 'stop');
       el.btnDay.classList.toggle('active', mode === 'day');
 
-      el.mapNote.textContent = opts.isOwner && cfg.provider !== 'embed-api'
-        ? '目前使用備用地圖嵌入。設定 Google Maps Embed API 金鑰後會改用官方嵌入地圖。'
-        : '';
+      el.mapNote.textContent = '';
 
       if (!stops.length) {
         setFrame(null);
