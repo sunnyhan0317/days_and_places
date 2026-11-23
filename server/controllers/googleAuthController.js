@@ -86,4 +86,19 @@ async function disconnect(req, res, next) {
   }
 }
 
-module.exports = { connect, callback, disconnect };
+// GET /api/google/picker-config：提供瀏覽器端 Google Picker 所需的公開設定
+// 這三個值本來就會出現在瀏覽器（用戶端 ID、受網域限制的 API Key、專案編號），不含任何密鑰
+function pickerConfig(req, res) {
+  if (!env.pickerApiKey || !env.google.projectNumber) {
+    return res.status(503).json({ ok: false, code: 'NOT_CONFIGURED', message: '伺服器尚未設定 PICKER_API_KEY' });
+  }
+  res.json({
+    ok: true,
+    clientId: env.google.clientId,
+    apiKey: env.pickerApiKey,
+    appId: env.google.projectNumber,
+    email: req.user.email,
+  });
+}
+
+module.exports = { connect, callback, disconnect, pickerConfig };

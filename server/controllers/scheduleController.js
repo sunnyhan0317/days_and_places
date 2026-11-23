@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Membership = require('../models/Membership');
 const google = require('../services/googleDrive');
 const { loadTripData } = require('../services/tripData');
+const { safeMapUrl } = require('../utils/mapUrl');
 
 const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
 
@@ -42,6 +43,7 @@ async function buildPayload(req) {
 
   const schedule = result.data.schedule.map((s) => {
     const item = { ...s };
+    item.map_url = safeMapUrl(item.map_url); // 使用者輸入的連結，只放行 Google Maps 的 https 網址
     if (role !== 'Owner') delete item.updated_by; // 可能含 Email，只有 Owner 看得到
     return item;
   });

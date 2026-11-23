@@ -115,6 +115,7 @@ async function googleRequest(userId, req) {
       await markInvalid(cred);
       throw new GoogleAuthError();
     }
+    if (status === 404) throw new GoogleApiError('NOT_FOUND', '找不到檔案，或本應用程式沒有存取權');
     throw new GoogleApiError('GOOGLE_API', `Google API 錯誤（${status || err.code || 'unknown'}）`);
   }
 }
@@ -144,6 +145,37 @@ async function shareWithPlatform(userId, fileId, platformEmail) {
 
 async function deleteFile(userId, fileId) {
   await googleRequest(userId, { url: `${DRIVE}/${encodeURIComponent(fileId)}`, method: 'DELETE' });
+}
+
+// 取得檔案基本資訊，用來確認 Picker 選到的檔案：本應用程式是否真的取得存取權、是否為擁有者
+async function getFileInfo(userId, fileId) {
+  return googleRequest(userId, {
+    url: `${DRIVE}/${encodeURIComponent(fileId)}`,
+    params: { fields: 'id,name,mimeType,ownedByMe,trashed' },
+  });
+}
+
+async function removePermission(userId, fileId, permissionId) {
+  await googleRequest(userId, {
+    url: `${DRIVE}/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(permissionId)}`,
+    method: 'DELETE',
+  });
+}
+
+// 確保平台帳號有編輯權限。若已有權限就沿用（createdByUs=false），這樣失敗或解除連結時不會誤刪使用者原本的分享設定
+async function ensurePlatformAccess(userId, fileId, platformEmail) {
+  const list = await googleRequest(userId, {
+    url: `${DRIVE}/${encodeURIComponent(fileId)}/permissions`,
+    params: { fields: 'permissions(id,emailAddress,role,type)' },
+  });
+  const existing = (list.permissions || []).find(
+    (p) => p.type === 'user' && String(p.emailAddress || '').toLowerCase() === platformEmail
+  );
+  if (existing && ['writer', 'owner', 'organizer', 'fileOrganizer'].includes(existing.role)) {
+    return { permissionId: existing.id, createdByUs: false };
+  }
+  const permissionId = await shareWithPlatform(userId, fileId, platformEmail);
+  return { permissionId, createdByUs: true };
 }
 
 // ---------- 授權健康檢查（偵測 Owner 是否在 Google 帳號端撤銷授權） ----------
@@ -196,6 +228,9 @@ module.exports = {
   createSpreadsheet,
   shareWithPlatform,
   deleteFile,
+  getFileInfo,
+  removePermission,
+  ensurePlatformAccess,
   checkAuthHealth,
   revokeAndForget,
 };

@@ -19,7 +19,11 @@ const schema = new mongoose.Schema(
     lastVersion: { dataVersion: Number, scheduleRows: Number },
     lastSyncedAt: { type: Date },
     triggerInstalled: { type: Boolean, default: false },
+    // 試算表功能：mapUrl = 是否有 map_url 欄位（false 可升級；null 表示該欄位被其他資料佔用，無法自動升級）
+    features: { mapUrl: { type: Boolean } },
     platformPermissionId: { type: String, default: '' },
+    // 平台帳號的編輯權限是否由本系統新增（解除連結時，只移除自己新增的權限）
+    platformShareCreatedByUs: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

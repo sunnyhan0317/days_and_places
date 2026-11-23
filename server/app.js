@@ -18,11 +18,16 @@ async function start() {
 
   app.use(
     helmet({
+      // Google Identity Services 以彈出視窗取得授權，預設的 same-origin 會讓它無法回傳結果
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          'script-src': ["'self'", 'https://cdn.jsdelivr.net'],
-          'style-src': ["'self'", 'https://cdn.jsdelivr.net', 'https://fonts.googleapis.com'],
+          'script-src': ["'self'", 'https://cdn.jsdelivr.net', 'https://apis.google.com', 'https://accounts.google.com'],
+          // Google Picker 會用行內樣式定位視窗與設定清單大小，必須允許 'unsafe-inline'（僅限樣式，腳本仍嚴格限制來源）
+          'style-src': ["'self'", 'https:', "'unsafe-inline'"],
+          'frame-src': ["'self'", 'https://docs.google.com', 'https://accounts.google.com', 'https://content.googleapis.com', 'https://apis.google.com', 'https://www.google.com', 'https://maps.google.com'],
+          'connect-src': ["'self'", 'https://accounts.google.com', 'https://apis.google.com', 'https://content.googleapis.com', 'https://www.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
           'img-src': ["'self'", 'data:', 'https:'],
           'upgrade-insecure-requests': env.isProd ? [] : null,
@@ -45,6 +50,7 @@ async function start() {
   app.use('/api/users', require('./routes/users'));
   app.use('/api/trips', require('./routes/trips'));
   app.use('/api/google', require('./routes/google'));
+  app.use('/api/maps', require('./routes/maps'));
   app.use('/api', notFoundApi);
 
   // ---- 前端靜態檔 ----

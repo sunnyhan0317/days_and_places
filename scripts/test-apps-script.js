@@ -64,6 +64,7 @@ async function full() {
   });
   check('initSheet 成功', Array.isArray(init.initialized), `建立：${init.initialized.join(', ') || '無'}；已存在：${init.alreadyPresent.join(', ') || '無'}`);
   check('觸發器已安裝', init.triggersInstalled === true);
+  check('Schedule 已加上 map_url 欄位', ['added', 'present'].includes(init.mapUrl), init.mapUrl);
   if (init.warnings.length) console.log('   ⚠️ 警告：', init.warnings);
 
   const after = await callAppsScript('validateSheet', spreadsheetId, { tripId: TRIP });
@@ -77,6 +78,7 @@ async function full() {
   console.log('--- 讀取 ---');
   const all = await callAppsScript('getAll', spreadsheetId, { tripId: TRIP });
   check('getAll 回傳 TripInfo', all.tripInfo && all.tripInfo.trip_name === '測試旅行');
+  check('getAll 回報 map_url 功能可用', all.features && all.features.mapUrl === true);
   check('Schedule 目前為空', Array.isArray(all.schedule) && all.schedule.length === 0);
   const ver = await callAppsScript('getVersion', spreadsheetId, { tripId: TRIP });
   check('getVersion 回傳版本', typeof ver.dataVersion === 'number', `dataVersion = ${ver.dataVersion}`);

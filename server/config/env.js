@@ -11,6 +11,11 @@ const env = {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     redirectUri,
+    // Picker 的 appId 就是 Cloud 專案編號，也是用戶端 ID 開頭的數字；可用 GOOGLE_PROJECT_NUMBER 覆寫
+    projectNumber: (() => {
+      const n = process.env.GOOGLE_PROJECT_NUMBER || String(process.env.GOOGLE_CLIENT_ID || '').split('-')[0];
+      return /^\d{6,}$/.test(n) ? n : '';
+    })(),
     // Owner 授權 Sheets 的回呼網址；未設定時由登入回呼網址的網域推算
     sheetsRedirectUri:
       process.env.GOOGLE_SHEETS_REDIRECT_URI ||
@@ -21,6 +26,9 @@ const env = {
     hmacSecret: process.env.APPS_SCRIPT_HMAC_SECRET,
   },
   tokenEncKey: process.env.TOKEN_ENC_KEY,
+  pickerApiKey: process.env.PICKER_API_KEY,
+  // 選填：Google Maps Embed API 金鑰。未設定時地圖使用備用嵌入方式
+  mapsEmbedApiKey: process.env.MAPS_EMBED_API_KEY,
   platformEmail: (process.env.PLATFORM_GOOGLE_EMAIL || '').trim().toLowerCase(),
 };
 env.isProd = env.nodeEnv === 'production';

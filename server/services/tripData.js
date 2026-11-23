@@ -42,7 +42,7 @@ function classify(err) {
   }
 }
 
-async function saveStatus(ds, status, detail, version) {
+async function saveStatus(ds, status, detail, version, features) {
   const throttled = ds.status === 'active' && status === 'active' && ds.lastSyncedAt && Date.now() - ds.lastSyncedAt < 60000;
   if (throttled && ds.statusDetail === '') return;
   const set = { status, statusDetail: detail || '' };
@@ -50,6 +50,10 @@ async function saveStatus(ds, status, detail, version) {
     set.lastSyncedAt = new Date();
     if (version) set.lastVersion = { dataVersion: version.dataVersion, scheduleRows: version.scheduleRows };
     if (version && version.schemaVersion) set.schemaVersion = version.schemaVersion;
+    if (features) {
+      const blocked = ds.features && ds.features.mapUrl === null && !features.mapUrl; // 被佔用的欄位維持 null，避免一直提示升級
+      set['features.mapUrl'] = blocked ? null : !!features.mapUrl;
+    }
   }
   await DataSource.updateOne({ _id: ds._id }, { $set: set });
   ds.status = status;
@@ -78,7 +82,7 @@ async function doLoad(ds, force) {
 
     const data = await callAppsScript('getAll', ds.spreadsheetId, { tripId: key });
     cache.set(key, { version, data, checkedAt: Date.now(), fetchedAt: Date.now() });
-    await saveStatus(ds, 'active', '', version);
+    await saveStatus(ds, 'active', '', version, data.features);
     return { data, stale: false, status: 'active', message: '' };
   } catch (err) {
     const { status, detail } = classify(err);

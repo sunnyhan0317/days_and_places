@@ -8,6 +8,7 @@
   <link href="/css/style.css" rel="stylesheet">
   <link href="/css/dashboard.css" rel="stylesheet">
   <link href="/css/trips.css" rel="stylesheet">
+  <link href="/css/itinerary.css" rel="stylesheet">
   <title>旅行計畫 | Days &amp; Places</title>
 </head>
 <body>
@@ -18,7 +19,7 @@
     </div>
   </nav>
 
-  <main class="container py-4 py-md-5" style="max-width: 860px;">
+  <main class="container py-4 py-md-5" style="max-width: 1100px;">
     <div id="not-found" class="dp-empty d-none">找不到這個旅行計畫，或你沒有查看的權限。</div>
 
     <div id="trip-content" class="d-none">
@@ -28,7 +29,8 @@
           <span id="role-badge" class="role-badge"></span>
           <h1 id="trip-title" class="dp-brand h2 mt-2 mb-2"></h1>
           <div id="trip-destination" class="trip-meta"></div>
-          <div id="trip-dates" class="trip-meta mb-3"></div>
+          <div id="trip-dates" class="trip-meta"></div>
+          <div class="trip-meta mb-3">建立者：<span id="owner-name"></span></div>
           <p id="trip-description" class="mb-0"></p>
         </div>
       </section>
@@ -47,21 +49,51 @@
         <div id="source-alert" class="alert alert-warning d-none mt-3 mb-0"></div>
         <div id="owner-panel" class="d-none mt-3"></div>
         <div id="schedule-box" class="mt-3"></div>
+
+        <div id="itinerary" class="d-none mt-3">
+          <div id="day-tabs" class="day-tabs" role="tablist" aria-label="選擇日期"></div>
+          <div class="row g-4 mt-0">
+            <div class="col-lg-6 order-2 order-lg-1">
+              <div id="day-summary" class="day-summary"></div>
+              <div id="timeline"></div>
+            </div>
+            <div class="col-lg-6 order-1 order-lg-2">
+              <div id="map-panel" class="map-panel">
+                <div class="map-toolbar">
+                  <button id="map-btn-stop" class="btn" type="button">景點位置</button>
+                  <button id="map-btn-day" class="btn active" type="button">當日路線</button>
+                </div>
+                <div class="map-frame-wrap">
+                  <iframe id="map-frame" class="d-none" title="地圖" loading="lazy" referrerpolicy="origin" allowfullscreen></iframe>
+                  <div id="map-empty" class="map-empty">選擇有行程的日期後，這裡會顯示地圖。</div>
+                </div>
+                <div id="map-caption" class="map-caption"></div>
+                <div class="map-links">
+                  <a id="map-day-link" class="d-none" target="_blank" rel="noopener noreferrer"></a>
+                  <span id="map-link-note" class="text-muted-dp"></span>
+                </div>
+                <div id="map-note" class="small text-muted-dp mt-1"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div id="sync-note" class="text-muted-dp small mt-3"></div>
+        <div id="warn-list" class="small mt-2"></div>
       </section>
 
       <section class="dp-card p-4">
-        <h2 class="dp-section-title">旅行資訊</h2>
-        <div class="d-flex align-items-center gap-2 mt-3">
-          <span class="text-muted-dp small">建立者</span>
-          <span id="owner-name"></span>
-        </div>
+        <h2 class="dp-section-title">成員</h2>
+        <div id="member-list" class="mt-3"></div>
       </section>
     </div>
   </main>
 
   <script src="/js/api.js"></script>
   <script src="/js/common.js"></script>
+  <script src="/js/picker.js"></script>
+  <script src="/js/maps.js"></script>
+  <script src="/js/itinerary.js"></script>
   <script src="/js/trip.js"></script>
 </body>
 </html>
