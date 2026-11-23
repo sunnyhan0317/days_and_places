@@ -1,30 +1,30 @@
-.trip-card { overflow: hidden; display: flex; flex-direction: column; }
-.trip-cover { width: 100%; height: 130px; object-fit: cover; display: block; }
-.trip-card .trip-title { color: var(--dp-text); text-decoration: none; }
-.trip-card .trip-title:hover { color: var(--dp-sage-dark); }
-.trip-meta { color: var(--dp-muted); font-size: 0.9rem; }
+/* 旅行卡片：像貼在手帳上的一頁，上緣貼一小段紙膠帶 */
+.trip-card, .trip-hero { position: relative; display: flex; flex-direction: column; }
+.trip-card::before, .trip-hero::before {
+  content: ''; position: absolute; top: -9px; left: 22px; width: 68px; height: 18px; z-index: 2;
+  background: repeating-linear-gradient(135deg, rgba(139,154,126,.55) 0 6px, rgba(139,154,126,.38) 6px 12px);
+  transform: rotate(-2.5deg);
+}
+.trip-card:nth-child(even)::before { left: auto; right: 22px; transform: rotate(2deg); background: repeating-linear-gradient(135deg, rgba(58,82,102,.32) 0 6px, rgba(58,82,102,.2) 6px 12px); }
+.trip-cover { width: 100%; height: 130px; object-fit: cover; display: block; filter: saturate(.8); }
+.trip-card .trip-title { color: var(--dp-ink); text-decoration: none; }
+.trip-card .trip-title:hover { color: var(--dp-indigo); text-decoration: underline; }
+.trip-meta { color: var(--dp-muted); font-size: 0.88rem; }
 
+/* 角色：像一枚小印章 */
 .role-badge {
-  display: inline-block; font-size: 0.75rem; padding: 0.15rem 0.6rem;
-  border-radius: 999px; background: var(--dp-line); color: var(--dp-muted);
+  display: inline-block; font-size: 0.72rem; padding: 0 0.5rem; line-height: 1.7;
+  border: 1px solid currentColor; border-radius: 2px; background: transparent; color: var(--dp-muted);
+  letter-spacing: .12em;
 }
-.role-owner { background: #efe4d6; color: var(--dp-tea-dark); }
-.role-editor { background: #e3ebe0; color: var(--dp-sage-dark); }
-.role-viewer { background: #ebe8e2; color: var(--dp-muted); }
+.role-owner { color: var(--dp-seal); }
+.role-editor { color: var(--dp-indigo); }
+.role-viewer { color: var(--dp-muted); }
 
-.sheet-note {
-  font-size: 0.8rem; color: var(--dp-muted);
-  background: rgba(176, 141, 110, 0.08);
-  border-radius: 8px; padding: 0.35rem 0.6rem;
-}
+.sheet-note { font-size: 0.8rem; color: var(--dp-muted); border-left: 2px solid var(--dp-line); padding: 0.1rem 0.6rem; }
 
-.dp-form .form-control, .dp-form .form-select {
-  border-radius: 12px; border-color: var(--dp-line); background: #fffefb;
-}
-.dp-form .form-control:focus {
-  border-color: var(--dp-sage); box-shadow: 0 0 0 0.2rem rgba(143, 165, 139, 0.2);
-}
-.dp-form label.form-label { color: var(--dp-tea-dark); font-size: 0.9rem; }
+.dp-form .form-control, .dp-form .form-select { background: transparent; }
+.dp-form label.form-label { color: var(--dp-ink); font-size: 0.88rem; letter-spacing: .1em; }
 
-.trip-hero { overflow: hidden; }
-.trip-hero img { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+.trip-hero { overflow: visible; }
+.trip-hero img { width: 100%; max-height: 260px; object-fit: cover; display: block; filter: saturate(.8); }

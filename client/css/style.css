@@ -1,70 +1,109 @@
+/* 日系文青 × 旅行手帳 × 極簡
+   和紙底色、藍染墨水、方格手帳紙。只用細線與留白，不用陰影；
+   唯一的裝飾是「紙膠帶」與背景的點格。 */
 :root {
-  --dp-bg: #f7f3ea;          /* 米白 */
-  --dp-surface: #fffdf8;
-  --dp-sage: #8fa58b;        /* 鼠尾草綠 */
-  --dp-sage-dark: #6b8268;
-  --dp-tea: #b08d6e;         /* 奶茶棕 */
-  --dp-tea-dark: #8a6a4f;
-  --dp-text: #4a4540;
-  --dp-muted: #8c867e;       /* 柔灰 */
-  --dp-line: #e6dfd2;
-  --dp-radius: 16px;
-  --dp-shadow: 0 6px 20px rgba(120, 100, 80, 0.08);
+  --dp-bg: #f2f0ea;          /* 和紙 */
+  --dp-surface: #fbfaf6;     /* 紙面 */
+  --dp-ink: #2f2c28;         /* 墨 */
+  --dp-indigo: #3a5266;      /* 藍染 */
+  --dp-indigo-dark: #293b4b;
+  --dp-matcha: #8b9a7e;      /* 抹茶（輔助） */
+  --dp-seal: #b24a3b;        /* 朱印（僅用於提醒） */
+  --dp-muted: #7d786e;
+  --dp-line: #d9d5c9;
+  --dp-radius: 3px;
+
+  /* 舊變數名稱沿用，指向新色票，其他樣式表不需逐一改寫 */
+  --dp-sage: var(--dp-indigo);
+  --dp-sage-dark: var(--dp-indigo-dark);
+  --dp-tea: var(--dp-ink);
+  --dp-tea-dark: var(--dp-ink);
+  --dp-text: var(--dp-ink);
+  --dp-shadow: none;
 }
 
 body {
-  background: var(--dp-bg);
+  background-color: var(--dp-bg);
+  background-image: radial-gradient(circle, rgba(47, 44, 40, 0.13) 0.6px, transparent 0.7px);
+  background-size: 22px 22px;
   color: var(--dp-text);
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  line-height: 1.8;
   min-height: 100vh;
 }
+strong, .fw-medium { font-weight: 500 !important; }
+a { color: var(--dp-indigo); text-underline-offset: 3px; }
+a:hover { color: var(--dp-indigo-dark); }
+:focus-visible { outline: 2px solid var(--dp-indigo); outline-offset: 2px; }
 
-.dp-brand {
-  font-family: "Noto Serif TC", Georgia, "PingFang TC", serif;
-  letter-spacing: 0.04em;
-  color: var(--dp-tea-dark);
+h1, h2, h3, h4, h5, .dp-brand, .dp-section-title {
+  font-family: "Shippori Mincho", "Noto Serif TC", "PingFang TC", serif;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--dp-ink);
 }
-.dp-brand .amp { color: var(--dp-sage-dark); }
+.dp-brand { color: var(--dp-ink); }
+.dp-brand .amp { color: var(--dp-indigo); font-weight: 400; }
 
+/* 紙頁：細線框、微小圓角、沒有陰影 */
 .dp-card {
   background: var(--dp-surface);
   border: 1px solid var(--dp-line);
   border-radius: var(--dp-radius);
-  box-shadow: var(--dp-shadow);
+  box-shadow: none;
 }
 
 .btn-dp {
-  background: var(--dp-sage);
-  border-color: var(--dp-sage);
-  color: #fff;
-  border-radius: 999px;
-  padding: 0.6rem 1.4rem;
+  background: var(--dp-indigo);
+  border: 1px solid var(--dp-indigo);
+  color: #fbfaf6;
+  border-radius: var(--dp-radius);
+  padding: 0.55rem 1.5rem;
+  letter-spacing: 0.12em;
+  transition: background .2s;
 }
-.btn-dp:hover { background: var(--dp-sage-dark); border-color: var(--dp-sage-dark); color: #fff; }
+.btn-dp:hover, .btn-dp:focus { background: var(--dp-indigo-dark); border-color: var(--dp-indigo-dark); color: #fbfaf6; }
 .btn-dp:disabled, .btn-dp.disabled { background: var(--dp-line); border-color: var(--dp-line); color: var(--dp-muted); }
 
 .btn-dp-outline {
-  border: 1px solid var(--dp-tea);
-  color: var(--dp-tea-dark);
-  border-radius: 999px;
-  padding: 0.6rem 1.4rem;
+  border: 1px solid var(--dp-ink);
+  color: var(--dp-ink);
+  background: transparent;
+  border-radius: var(--dp-radius);
+  padding: 0.55rem 1.5rem;
+  letter-spacing: 0.12em;
+  transition: background .2s, color .2s;
 }
-.btn-dp-outline:hover { background: var(--dp-tea); color: #fff; }
+.btn-dp-outline:hover { background: var(--dp-ink); color: var(--dp-surface); }
+.btn-sm.btn-dp, .btn-sm.btn-dp-outline { padding: 0.3rem 1rem; }
 
 .text-muted-dp { color: var(--dp-muted); }
 
 .status-pill {
-  display: inline-block;
-  font-size: 0.8rem;
-  padding: 0.2rem 0.7rem;
-  border-radius: 999px;
-  background: var(--dp-line);
-  color: var(--dp-muted);
+  display: inline-block; font-size: 0.8rem; padding: 0.1rem 0.7rem;
+  border: 1px solid var(--dp-line); border-radius: var(--dp-radius); color: var(--dp-muted);
 }
-.status-pill.ok { background: #e3ebe0; color: var(--dp-sage-dark); }
-.status-pill.bad { background: #f1e0d8; color: #a4573d; }
+.status-pill.ok { border-color: var(--dp-matcha); color: #5d6d50; }
+.status-pill.bad { border-color: var(--dp-seal); color: var(--dp-seal); }
 
-.dp-footer { text-align: center; font-size: .8rem; color: var(--dp-muted, #8a8578); padding: 1.5rem 1rem; }
+.dp-footer { text-align: center; font-size: .78rem; letter-spacing: .12em; color: var(--dp-muted); padding: 2rem 1rem 1.5rem; }
 body.d-flex .dp-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: .75rem; }
 
-.dp-footer { text-align: center; font-size: .8rem; color: var(--dp-muted, #8a8578); padding: 1.5rem 1rem; }
+/* 表單：只留底線，像在手帳上填寫 */
+.form-control, .form-select, textarea.form-control {
+  background: transparent; border: 0; border-bottom: 1px solid var(--dp-ink);
+  border-radius: 0; padding-left: 0.1rem; font-weight: 400;
+}
+.form-control:focus, .form-select:focus { background: transparent; border-color: var(--dp-indigo); box-shadow: 0 1px 0 var(--dp-indigo); }
+textarea.form-control { border: 1px solid var(--dp-line); padding: .5rem .6rem; }
+
+.alert { border-radius: var(--dp-radius); border-width: 0 0 0 3px; background: var(--dp-surface); color: var(--dp-ink); }
+.alert-warning { border-left-color: var(--dp-seal); }
+.alert-info { border-left-color: var(--dp-indigo); }
+.alert-success { border-left-color: var(--dp-matcha); }
+.alert-danger { border-left-color: var(--dp-seal); }
+.badge { border-radius: var(--dp-radius); font-weight: 400; letter-spacing: .06em; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
