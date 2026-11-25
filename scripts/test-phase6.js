@@ -42,6 +42,8 @@ function makeModel(name, defaults = {}, refs = {}, uniq = null) {
     find(q = {}) { return query(rows.filter((r) => match(r, q)).map(wrapDoc)); },
     findOne(q = {}) { const q2 = query(rows.filter((r) => match(r, q)).map(wrapDoc)); const p = q2.populate.bind(q2); const t = { populate(f) { p(f); return t; }, select() { return t; }, sort() { return t; }, then(res, rej) { return q2.then((a) => a[0] || null).then(res, rej); } }; return t; },
     findById(id) { return M.findOne({ _id: id }); },
+    async deleteMany(q) { for (let i = rows.length - 1; i >= 0; i--) if (match(rows[i], q)) rows.splice(i, 1); },
+    async deleteOne(q) { const i = rows.findIndex((r) => match(r, q)); if (i >= 0) rows.splice(i, 1); },
     async countDocuments(q = {}) { return rows.filter((r) => match(r, q)).length; },
     async updateOne(q, u) { const r = rows.find((x) => match(x, q)); if (r) { Object.assign(r, u.$set || {}); (u.$unset ? Object.keys(u.$unset) : []).forEach((k) => delete r[k]); } },
     async updateMany(q, u) { rows.filter((x) => match(x, q)).forEach((r) => Object.assign(r, u.$set || {})); },
@@ -74,6 +76,7 @@ const google = {
   async grantWriter(_o, _f, email) { drive.calls.push('grant:' + email); if (drive.failNext) { const e = drive.failNext; drive.failNext = null; throw e; } const p = { id: 'p' + (++seq), emailAddress: email, role: 'writer', type: 'user' }; drive.perms.push(p); return p.id; },
   async removePermission(_o, _f, id) { drive.calls.push('remove:' + id); const i = drive.perms.findIndex((p) => p.id === id); if (i < 0) throw new GoogleApiError('NOT_FOUND'); drive.perms.splice(i, 1); },
   async setWritersCanShare(_o, _f, v) { drive.writersCanShare = v; },
+  async setTrashed(_o, _f, v) { if (drive.failTrash) throw new GoogleApiError('GOOGLE_API'); drive.trashed = !!v; },
   async ensurePlatformAccess() { drive.perms.push({ id: 'pf', emailAddress: 'bot@x.com', role: 'writer', type: 'user' }); },
 };
 
@@ -99,6 +102,7 @@ process.env.SESSION_SECRET = 'x'.repeat(40);
 const join = require('../server/controllers/joinController');
 const members = require('../server/controllers/memberController');
 const sheetAccess = require('../server/services/sheetAccess');
+const tripCtl = require('../server/controllers/tripController');
 const { newToken } = require('../server/utils/invite');
 
 const uid = (m) => (m.userId && m.userId._id) || m.userId;
@@ -244,6 +248,39 @@ function call(handler, { user, trip, params = {}, body = {} }) {
   await call(join.createInvite, { user: owner, trip });
   r = await call(join.previewInvite, { user: dave, params: { token: old } });
   ck('重新產生後舊連結失效', r.status === 404);
+
+  // 封存 / 還原 / 永久刪除
+  const tripDoc = Trip.rows.find((t) => t._id === trip._id);
+  drive.perms = drive.perms.filter((p) => p.id === 'o' || p.id === 'pf');
+  await sheetAccess.grantAllEditors(trip);
+  const mAliceId = Membership.rows.find((m) => uid(m) === alice._id)._id;
+  ck('封存前 Alice（Editor）在試算表上', drive.perms.some((p) => p.emailAddress === 'alice@x.com'));
+  r = await call(tripCtl.archiveTrip, { user: owner, trip: tripDoc });
+  ck('封存：旅行狀態變 archived', r.status === 200 && tripDoc.status === 'archived');
+  ck('封存：試算表移到垃圾桶', drive.trashed === true);
+  ck('封存：成員的試算表權限被移除，Owner 與平台帳號保留', !drive.perms.some((p) => p.emailAddress === 'alice@x.com') && drive.perms.some((p) => p.id === 'o') && drive.perms.some((p) => p.id === 'pf'));
+  ck('封存：成員關係保留（供還原用）', Membership.rows.some((m) => m._id === mAliceId && m.status === 'active'));
+  r = await call(tripCtl.listArchived, { user: owner });
+  ck('已封存清單包含這個旅行', r.body.trips.length === 1 && r.body.trips[0].title === 'Tokyo');
+  r = await call(tripCtl.listArchived, { user: alice });
+  ck('別人的已封存清單是空的', r.body.trips.length === 0);
+  r = await call(tripCtl.restoreTrip, { user: alice, params: { id: tripDoc._id } });
+  ck('非 Owner 不能還原（404）', r.status === 404);
+  r = await call(tripCtl.deleteTrip, { user: alice, params: { id: tripDoc._id }, body: { confirmTitle: 'Tokyo' } });
+  ck('非 Owner 不能永久刪除（404）', r.status === 404);
+  r = await call(tripCtl.restoreTrip, { user: owner, params: { id: tripDoc._id } });
+  ck('還原：旅行恢復 active、試算表移出垃圾桶', r.status === 200 && tripDoc.status === 'active' && drive.trashed === false);
+  ck('還原：補發 Editor 的試算表權限', drive.perms.some((p) => p.emailAddress === 'alice@x.com' && p.role === 'writer'));
+  r = await call(tripCtl.deleteTrip, { user: owner, params: { id: tripDoc._id }, body: { confirmTitle: 'Tokyo' } });
+  ck('未封存的旅行不能永久刪除', r.status === 404);
+  drive.failTrash = true;
+  r = await call(tripCtl.archiveTrip, { user: owner, trip: tripDoc });
+  ck('垃圾桶失敗：仍封存成功並回報警告', r.status === 200 && tripDoc.status === 'archived' && r.body.warnings.includes('SHEET_TRASH_FAILED'));
+  drive.failTrash = false;
+  r = await call(tripCtl.deleteTrip, { user: owner, params: { id: tripDoc._id }, body: { confirmTitle: 'tokyo' } });
+  ck('名稱不符不能刪除', r.status === 400 && r.body.code === 'CONFIRM_MISMATCH' && Trip.rows.some((t) => t._id === tripDoc._id));
+  r = await call(tripCtl.deleteTrip, { user: owner, params: { id: tripDoc._id }, body: { confirmTitle: 'Tokyo' } });
+  ck('永久刪除：旅行、成員、申請、資料來源都清掉', r.status === 200 && !Trip.rows.some((t) => t._id === tripDoc._id) && !Membership.rows.some((m) => String(m.tripId && m.tripId._id || m.tripId) === String(tripDoc._id)) && !JoinRequest.rows.some((j) => String(j.tripId) === String(tripDoc._id)) && !DataSource.rows.some((d) => String(d.tripId) === String(tripDoc._id)));
 
   // 沒有任何行程內容的寫入端點
   const routes = require('fs').readFileSync('server/routes/trips.js', 'utf8');

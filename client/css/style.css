@@ -107,3 +107,13 @@ textarea.form-control { border: 1px solid var(--dp-line); padding: .5rem .6rem; 
 .badge { border-radius: var(--dp-radius); font-weight: 400; letter-spacing: .06em; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* 確認框 */
+.dp-dialog { border: 1px solid var(--dp-ink); border-radius: var(--dp-radius); background: var(--dp-surface); color: var(--dp-ink); padding: 1.6rem; max-width: min(30rem, calc(100vw - 2rem)); width: 100%; }
+.dp-dialog::backdrop { background: rgba(47, 44, 40, 0.45); }
+.dp-dialog-title { font-size: 1.15rem; margin-bottom: 1rem; }
+.dp-dialog-text { font-size: .92rem; margin-bottom: .6rem; }
+.dp-dialog-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.3rem; }
+.btn-dp-danger { background: var(--dp-seal); border: 1px solid var(--dp-seal); color: #fbfaf6; border-radius: var(--dp-radius); padding: .3rem 1rem; letter-spacing: .12em; }
+.btn-dp-danger:hover { background: #8e3a2d; border-color: #8e3a2d; color: #fbfaf6; }
+.btn-dp-danger:disabled { background: var(--dp-line); border-color: var(--dp-line); color: var(--dp-muted); }

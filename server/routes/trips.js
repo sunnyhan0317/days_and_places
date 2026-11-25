@@ -1,7 +1,7 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/requireAuth');
 const { loadMembership, requireOwner } = require('../middleware/tripAccess');
-const { createTrip, listTrips, getTrip, archiveTrip } = require('../controllers/tripController');
+const { createTrip, listTrips, getTrip, archiveTrip, listArchived, restoreTrip, deleteTrip } = require('../controllers/tripController');
 const { getDataSource, createDataSource, linkDataSource, unlinkDataSource, upgradeDataSource } = require('../controllers/dataSourceController');
 const { getSchedule, getNotes } = require('../controllers/scheduleController');
 const { listMembers, listMembersAdmin, changeRole, revokeMember, retryShare, syncPermissions } = require('../controllers/memberController');
@@ -15,7 +15,11 @@ router.use(requireAuth);
 
 router.post('/', createTrip);
 router.get('/', listTrips);
+router.get('/archived', listArchived); // 必須放在 /:id 之前
 router.get('/:id', loadMembership, getTrip);
+// 已封存的旅行：由控制器自行確認「是 Owner 且旅行已封存」，其他人一律 404
+router.post('/:id/restore', restoreTrip);
+router.delete('/:id', deleteTrip);
 router.post('/:id/archive', loadMembership, requireOwner, archiveTrip);
 
 // 資料來源（Google Sheets 連結管理，僅 Owner）

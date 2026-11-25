@@ -164,6 +164,16 @@ async function setWritersCanShare(userId, fileId, value) {
   });
 }
 
+// 移到（或移出）Google Drive 垃圾桶。垃圾桶內的檔案 30 天內可由 Owner 自行救回
+async function setTrashed(userId, fileId, trashed) {
+  await googleRequest(userId, {
+    url: `${DRIVE}/${encodeURIComponent(fileId)}`,
+    method: 'PATCH',
+    params: { fields: 'id' },
+    data: { trashed: !!trashed },
+  });
+}
+
 async function deleteFile(userId, fileId) {
   await googleRequest(userId, { url: `${DRIVE}/${encodeURIComponent(fileId)}`, method: 'DELETE' });
 }
@@ -254,6 +264,7 @@ module.exports = {
   listPermissions,
   grantWriter,
   setWritersCanShare,
+  setTrashed,
   ensurePlatformAccess,
   checkAuthHealth,
   revokeAndForget,

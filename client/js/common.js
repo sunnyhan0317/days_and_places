@@ -64,3 +64,46 @@ function renderTripCard(trip, opts = {}) {
   col.appendChild(card);
   return col;
 }
+
+// 確認框（原生 <dialog>，不依賴 Bootstrap JS）。回傳 Promise<boolean>。
+// opts: { title, body: string | string[], confirmText, cancelText, danger, requireText }
+// requireText：使用者必須輸入完全相同的文字才能按下確認（用於永久刪除）
+function confirmDialog(opts) {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'dp-dialog' });
+    dlg.appendChild(h('h2', { class: 'dp-dialog-title', text: opts.title }));
+    (Array.isArray(opts.body) ? opts.body : [opts.body]).forEach((t) => dlg.appendChild(h('p', { class: 'dp-dialog-text', text: t })));
+
+    let input = null;
+    if (opts.requireText) {
+      dlg.appendChild(h('p', { class: 'dp-dialog-text mb-1', text: `請輸入「${opts.requireText}」以確認：` }));
+      input = h('input', { class: 'form-control', attrs: { type: 'text', autocomplete: 'off', 'aria-label': '輸入旅行名稱確認' } });
+      dlg.appendChild(input);
+    }
+    const cancel = h('button', { class: 'btn btn-dp-outline btn-sm', text: opts.cancelText || '取消', attrs: { type: 'button' } });
+    const ok = h('button', { class: `btn btn-sm ${opts.danger ? 'btn-dp-danger' : 'btn-dp'}`, text: opts.confirmText || '確認', attrs: { type: 'button' } });
+    if (input) {
+      ok.disabled = true;
+      input.addEventListener('input', () => { ok.disabled = input.value.trim() !== opts.requireText; });
+    }
+    dlg.appendChild(h('div', { class: 'dp-dialog-actions' }, [cancel, ok]));
+
+    const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    cancel.addEventListener('click', () => done(false));
+    ok.addEventListener('click', () => done(true));
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); }); // Esc
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    (input || cancel).focus(); // 預設焦點放在「取消」或輸入框，避免誤按 Enter 就確認
+  });
+}
+
+const WARNING_TEXT = {
+  SHEET_TRASH_FAILED: '試算表沒能移到 Google Drive 垃圾桶（可能是 Google 授權已失效）。請自行到 Google Drive 處理。',
+  MEMBER_PERMISSION_REMOVE_FAILED: '部分成員在試算表上的權限沒能移除，請到 Google Sheets 的「共用」確認。',
+  SHEET_RESTORE_FAILED: '旅行已還原，但試算表沒能移出垃圾桶，請到 Google Drive 的垃圾桶手動還原。',
+  SHEET_MISSING: '旅行已還原，但找不到原本的試算表（可能已被永久刪除）。請在旅行頁重新連結或建立試算表。',
+  MEMBER_PERMISSION_GRANT_FAILED: '旅行已還原，但編輯者的試算表權限沒能補發，請到「成員與申請管理」按「檢查並同步」。',
+  PERMISSION_REMOVE_FAILED: '平台帳號在試算表上的權限沒能移除，不影響使用。',
+};
+const warningsText = (list) => (list || []).map((w) => WARNING_TEXT[w]).filter(Boolean).join('\n');

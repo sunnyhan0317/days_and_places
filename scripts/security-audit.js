@@ -26,7 +26,11 @@ ck('前端沒有對 schedule/notes 發出寫入請求', !feWrites.length, feWrit
 ck('trips 路由整體套用 requireAuth', /router\.use\(requireAuth\)/.test(tripsRoutes));
 const adminLines = tripsRoutes.split('\n').filter((l) => /router\.(post|patch|delete|get)\('\/:id\/(invite|requests|members\/admin|members\/:mid|sync-permissions|data-source)/.test(l));
 ck('所有管理路由都有 requireOwner', adminLines.length >= 10 && adminLines.every((l) => l.includes('requireOwner')), adminLines.filter((l) => !l.includes('requireOwner')).join(' | '));
-ck('所有 /:id 路由都經過 loadMembership', tripsRoutes.split('\n').filter((l) => /router\.\w+\('\/:id/.test(l)).every((l) => l.includes('loadMembership')));
+// 已封存旅行的還原／永久刪除不經 loadMembership（它只放行 active 旅行），改由控制器內的 loadArchivedOwn 檢查「Owner 且已封存」
+const ARCHIVED_OK = [/'\/:id\/restore'/, /router\.delete\('\/:id',/];
+ck('所有 /:id 路由都經過 loadMembership（封存旅行的還原／刪除除外）', tripsRoutes.split('\n').filter((l) => /router\.\w+\('\/:id/.test(l)).every((l) => l.includes('loadMembership') || ARCHIVED_OK.some((re) => re.test(l))));
+const tc = read('server/controllers/tripController.js');
+ck('還原／永久刪除只允許 Owner 且旅行已封存', /role: 'Owner'[^\n]*status: 'active'/.test(tc) && /status !== 'archived'/.test(tc) && /CONFIRM_MISMATCH/.test(tc));
 
 // 4. 憑證與 Apps Script
 const gc = read('server/models/GoogleCredential.js');
