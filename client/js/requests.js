@@ -113,17 +113,28 @@ const DPRequests = (function () {
     const base = `/api/trips/${encodeURIComponent(r.tripId)}/requests/${encodeURIComponent(r.id)}`;
     async function act(kind) {
       ok.disabled = no.disabled = true;
+      if (kind === 'approve' && roleSel.value === 'Editor') {
+        const yes = await confirmDialog({
+          title: `核准 ${r.user ? r.user.name : '這位使用者'} 為編輯者？`,
+          body: ['編輯者會取得這份 Google 試算表的編輯權限，可以新增、修改、刪除行程內容。', '如果只想讓對方查看行程，請改選「檢視者」。'],
+          confirmText: '核准為編輯者',
+        });
+        if (!yes) { ok.disabled = no.disabled = false; return; }
+      }
       const res = await apiFetch(`${base}/${kind}`, { method: 'POST', body: JSON.stringify({ role: roleSel.value }) });
       if (res.status === 401) return location.replace('/login.html');
       if (!res.ok) { toast(box, errText(res, '操作失敗，請稍後再試。'), 'warning'); ok.disabled = no.disabled = false; if (res.status === 409) refresh(); return; }
       if (kind === 'approve' && res.data.sheet && res.data.sheet.status === 'failed') {
-        alert('已核准，但 Google 試算表的編輯權限尚未授予成功（網站權限已生效）。請到「成員與申請管理」按「重試」。');
+        await noticeDialog({ title: '已核准，但試算表權限尚未授予', body: ['對方已經成為成員（網站權限已生效），但 Google 試算表的編輯權限沒能授予成功。', '請到「成員與申請管理」，在該成員旁按「重試」。'] });
       }
       refresh();
       if (opts.onChange) opts.onChange();
     }
     ok.addEventListener('click', () => act('approve'));
-    no.addEventListener('click', () => { if (confirm('確定要拒絕這筆申請嗎？')) act('reject'); });
+    no.addEventListener('click', async () => {
+      const yes = await confirmDialog({ title: '拒絕這筆申請？', body: [`${r.user ? r.user.name : '對方'} 不會收到通知，但之後仍可以用邀請連結重新申請。`], confirmText: '拒絕', danger: true });
+      if (yes) act('reject');
+    });
     return card;
   }
 

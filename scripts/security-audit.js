@@ -22,6 +22,10 @@ ck('沒有行程內容的寫入路由', !itineraryWrites.length, itineraryWrites
 const feWrites = client.filter((f) => f.endsWith('.js')).flatMap((f) => [...read(f).matchAll(/\/(schedule|notes)[^'"`]*['"`][^)]*method:\s*['"`](POST|PUT|PATCH|DELETE)/g)].map(() => f));
 ck('前端沒有對 schedule/notes 發出寫入請求', !feWrites.length, feWrites.join(', '));
 
+// 2b. 前端統一使用自訂的提示框，不使用瀏覽器內建的 alert / confirm
+const nativeDialogs = client.filter((f) => f.endsWith('.js')).flatMap((f) => read(f).split('\n').filter((l) => /(^|[^\w.])(alert|confirm)\(/.test(l) && !/^\s*\/\//.test(l)).map(() => f));
+ck('前端沒有使用瀏覽器內建的 alert / confirm', !nativeDialogs.length, [...new Set(nativeDialogs)].join(', '));
+
 // 3. 所有 /api/trips 路由都要求登入；管理類路由都要求 Owner
 ck('trips 路由整體套用 requireAuth', /router\.use\(requireAuth\)/.test(tripsRoutes));
 const adminLines = tripsRoutes.split('\n').filter((l) => /router\.(post|patch|delete|get)\('\/:id\/(invite|requests|members\/admin|members\/:mid|sync-permissions|transfer|activity|data-source)/.test(l));

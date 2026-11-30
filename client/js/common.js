@@ -98,6 +98,25 @@ function confirmDialog(opts) {
   });
 }
 
+// 只有「知道了」的提示框，取代瀏覽器內建的 alert()。body 可為字串或字串陣列（換行會分段）
+function noticeDialog(opts) {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'dp-dialog' });
+    dlg.appendChild(h('h2', { class: 'dp-dialog-title', text: opts.title }));
+    (Array.isArray(opts.body) ? opts.body : String(opts.body || '').split('\n')).filter(Boolean)
+      .forEach((t) => dlg.appendChild(h('p', { class: 'dp-dialog-text', text: t })));
+    const ok = h('button', { class: 'btn btn-dp btn-sm', text: opts.okText || '知道了', attrs: { type: 'button' } });
+    dlg.appendChild(h('div', { class: 'dp-dialog-actions' }, [ok]));
+    const done = () => { dlg.close(); dlg.remove(); resolve(); };
+    ok.addEventListener('click', done);
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(); });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    ok.focus();
+  });
+}
+const errorDialog = (title, body) => noticeDialog({ title, body });
+
 const WARNING_TEXT = {
   SHEET_TRASH_FAILED: '試算表沒能移到 Google Drive 垃圾桶（可能是 Google 授權已失效）。請自行到 Google Drive 處理。',
   MEMBER_PERMISSION_REMOVE_FAILED: '部分成員在試算表上的權限沒能移除，請到 Google Sheets 的「共用」確認。',

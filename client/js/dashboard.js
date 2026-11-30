@@ -55,9 +55,9 @@
     if (!yes) return;
     const res = await apiFetch(`/api/trips/${encodeURIComponent(trip.id)}/archive`, { method: 'POST' });
     if (res.status === 401) return location.replace('/login.html');
-    if (!res.ok) return alert('封存失敗，請稍後再試。');
+    if (!res.ok) return errorDialog('封存失敗', '請稍後再試。旅行沒有被封存。');
     const w = warningsText(res.data.warnings);
-    if (w) alert(`已封存，但有地方需要你處理：\n${w}`);
+    if (w) await noticeDialog({ title: '已封存，但有地方需要你處理', body: w });
     loadTrips();
   }
 
@@ -70,9 +70,9 @@
     if (!yes) return;
     const res = await apiFetch(`/api/trips/${encodeURIComponent(trip.id)}/restore`, { method: 'POST' });
     if (res.status === 401) return location.replace('/login.html');
-    if (!res.ok) return alert('還原失敗，請稍後再試。');
+    if (!res.ok) return errorDialog('還原失敗', '請稍後再試。旅行仍在已封存清單中。');
     const w = warningsText(res.data.warnings);
-    if (w) alert(w);
+    if (w) await noticeDialog({ title: '旅行已還原，但有地方需要你處理', body: w });
     loadTrips();
   }
 
@@ -90,7 +90,7 @@
     if (!yes) return;
     const res = await apiFetch(`/api/trips/${encodeURIComponent(trip.id)}`, { method: 'DELETE', body: JSON.stringify({ confirmTitle: trip.title }) });
     if (res.status === 401) return location.replace('/login.html');
-    if (!res.ok) return alert('刪除失敗，請稍後再試。');
+    if (!res.ok) return errorDialog('刪除失敗', (res.data && res.data.message) || '請稍後再試。旅行沒有被刪除。');
     loadTrips();
   }
 

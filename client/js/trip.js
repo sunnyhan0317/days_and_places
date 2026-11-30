@@ -92,8 +92,8 @@
     if (!yes) return;
     const r = await apiFetch(`${tripUrl}/leave`, { method: 'POST' });
     if (r.status === 401) return location.replace('/login.html');
-    if (!r.ok) return alert('退出失敗，請稍後再試。');
-    if (r.data.sheet && /failed/.test(r.data.sheet.status)) alert('你已退出旅行，但 Google 試算表的權限尚未移除成功，請聯絡擁有者使用「檢查並同步」。');
+    if (!r.ok) return errorDialog('退出失敗', '請稍後再試。你還在這個旅行中。');
+    if (r.data.sheet && /failed/.test(r.data.sheet.status)) await noticeDialog({ title: '你已退出旅行', body: ['不過 Google 試算表的權限尚未移除成功，請聯絡擁有者使用「檢查並同步」。'] });
     location.replace('/dashboard.html');
   }
 
@@ -264,7 +264,7 @@
       ? `格式檢查通過。將在這份試算表補建以下工作表：${check.missing.join('、')}。你原有的工作表與資料不會被更動。`
       : '格式完整，可以直接連結。系統只會補上缺少的 ID，不會更動其他內容。' }));
     panel.appendChild(h('div', { class: 'small text-muted-dp mb-3', text: replace
-      ? '連結成功後，目前的試算表會解除連結（不會被刪除）；若失敗，目前的連結維持不變。平台帳號會取得新試算表的編輯權限（用來讀取行程與自動補上欄位），解除連結時會一併移除。'
+      ? '連結成功後，目前的試算表會解除連結（不會被刪除），編輯者在舊試算表上的權限會被移除，並補發到新的試算表；若失敗，目前的連結維持不變。平台帳號會取得新試算表的編輯權限（用來讀取行程與自動補上欄位），解除連結時會一併移除。'
       : '連結後，平台帳號會取得這份試算表的編輯權限（用來讀取行程與自動補上欄位），解除連結時會一併移除。' }));
 
     const row = h('div', { class: 'd-flex gap-2' });
@@ -295,7 +295,13 @@
   }
 
   async function unlink(btn) {
-    if (!confirm('解除連結後，網站將不再讀取這份試算表，也無法顯示行程。你的試算表本身不會被刪除。確定要解除嗎？')) return;
+    const yes = await confirmDialog({
+      title: '解除試算表連結？',
+      body: ['網站將不再讀取這份試算表，旅行頁會暫時無法顯示行程。', '所有編輯者在這份試算表上的編輯權限會被移除，之後重新連結時才會補發。', '你的試算表本身不會被刪除，內容也不會改變。'],
+      confirmText: '解除連結',
+      danger: true,
+    });
+    if (!yes) return;
     btn.disabled = true;
     const res = await apiFetch(`${tripUrl}/data-source`, { method: 'DELETE' });
     if (res.status === 401) return location.replace('/login.html');

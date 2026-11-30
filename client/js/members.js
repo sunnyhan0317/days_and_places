@@ -48,12 +48,12 @@
       });
       const regen = h('button', { class: 'btn btn-dp-outline btn-sm', text: '重新產生', attrs: { type: 'button' } });
       regen.addEventListener('click', async () => {
-        if (!confirm('重新產生後，舊的邀請連結和邀請碼都會立即失效。確定嗎？')) return;
+        if (!(await confirmDialog({ title: '重新產生邀請？', body: ['舊的邀請連結和邀請碼會立刻失效，已經傳出去的就不能用了。', '已經送出的申請不受影響。'], confirmText: '重新產生' }))) return;
         await apiFetch(`${base}/invite`, { method: 'POST' }); loadInvite();
       });
       const off = h('button', { class: 'btn btn-dp-outline btn-sm', text: '停用', attrs: { type: 'button' } });
       off.addEventListener('click', async () => {
-        if (!confirm('停用後，任何人都無法再用邀請連結或邀請碼申請加入。已送出的申請仍可審核。')) return;
+        if (!(await confirmDialog({ title: '停用邀請？', body: ['任何人都無法再用邀請連結或邀請碼申請加入。', '已經送出的申請仍可審核，之後也可以重新產生邀請。'], confirmText: '停用' }))) return;
         await apiFetch(`${base}/invite`, { method: 'DELETE' }); loadInvite();
       });
       const codeBox = h('div', { class: 'invite-code', text: res.data.code, attrs: { 'aria-label': '邀請碼' } });
@@ -105,7 +105,7 @@
       sel.value = m.role;
       sel.addEventListener('change', async () => {
         const to = sel.value;
-        if (!confirm(`將「${m.name}」改為${roleLabel(to)}？${to === 'Viewer' ? '會同時移除他在 Google Sheets 的編輯權限。' : '會授予他 Google Sheets 的編輯權限。'}`)) { sel.value = m.role; return; }
+        if (!(await confirmDialog({ title: `把「${m.name}」改為${roleLabel(to)}？`, body: [to === 'Viewer' ? '他在 Google Sheets 的編輯權限會立刻被移除，之後只能在網站查看行程。' : '他會取得這份 Google 試算表的編輯權限，可以新增、修改、刪除行程內容。'], confirmText: `改為${roleLabel(to)}` }))) { sel.value = m.role; return; }
         sel.disabled = true;
         const r = await apiFetch(`${base}/members/${encodeURIComponent(m.id)}`, { method: 'PATCH', body: JSON.stringify({ role: to }) });
         if (!r.ok) flash('變更失敗，請稍後再試。', 'warning');
@@ -115,7 +115,7 @@
       });
       const rv = h('button', { class: 'btn btn-outline-danger btn-sm', text: '撤銷', attrs: { type: 'button' } });
       rv.addEventListener('click', async () => {
-        if (!confirm(`確定撤銷「${m.name}」？他將立刻無法查看這個旅行，也會失去 Google Sheets 的所有權限，之後需重新申請。`)) return;
+        if (!(await confirmDialog({ title: `撤銷「${m.name}」？`, body: ['他會立刻無法查看這個旅行，也會失去 Google Sheets 的所有權限。', '之後如果要回來，必須重新申請並由你核准。'], confirmText: '撤銷', danger: true }))) return;
         rv.disabled = true;
         const r = await apiFetch(`${base}/members/${encodeURIComponent(m.id)}/revoke`, { method: 'POST' });
         if (!r.ok) flash('撤銷失敗，請稍後再試。', 'warning');
@@ -162,7 +162,7 @@
     const r = await apiFetch(`${base}/transfer`, { method: 'POST', body: JSON.stringify({ memberId: m.id, confirmTitle: tripRes.data.trip.title }) });
     if (!r.ok) return flash(r.data && r.data.message ? r.data.message : '轉移失敗，請稍後再試。', 'warning');
     const w = warningsText(r.data.warnings);
-    alert(`擁有權已轉移給 ${m.name}。${w ? '\n' + w : ''}`);
+    await noticeDialog({ title: `擁有權已轉移給 ${m.name}`, body: ['接下來請 ' + m.name + ' 重新建立或連結 Google 試算表。', w].filter(Boolean) });
     location.replace('/dashboard.html');
   }
 
@@ -221,6 +221,12 @@
 
   // ---- 對帳 ----
   $('sync-btn').addEventListener('click', async () => {
+    const sure = await confirmDialog({
+      title: '檢查並同步試算表權限？',
+      body: ['系統會比對 Google 試算表上的實際權限和成員名單：補發編輯者遺失的權限，移除檢視者與已撤銷成員多出來的權限。', '名單以外的人只會回報，不會被自動移除。'],
+      confirmText: '開始同步',
+    });
+    if (!sure) return;
     const btn = $('sync-btn'); btn.disabled = true; btn.textContent = '檢查中…';
     const res = await apiFetch(`${base}/sync-permissions`, { method: 'POST' });
     btn.disabled = false; btn.textContent = '檢查並同步試算表權限';
