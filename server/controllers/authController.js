@@ -44,11 +44,16 @@ async function googleCallback(req, res) {
     const user = await User.findOneAndUpdate(
       { googleSub: profile.sub },
       {
-        $set: { email: profile.email, avatar: profile.picture || '', lastLoginAt: new Date() },
-        $setOnInsert: { name: profile.name || profile.email.split('@')[0] },
+        $set: { email: profile.email, googleAvatar: profile.picture || '', lastLoginAt: new Date() },
+        $setOnInsert: { name: profile.name || profile.email.split('@')[0], avatar: profile.picture || '' },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    // 使用者自己上傳過頭像就不覆蓋；否則跟著 Google 最新的頭像
+    if (!user.avatarCustom && user.avatar !== (profile.picture || '')) {
+      user.avatar = profile.picture || '';
+      await user.save();
+    }
 
     // 登入成功後重新產生 Session ID，防止 Session Fixation
     req.session.regenerate((err) => {

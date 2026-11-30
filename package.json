@@ -10,11 +10,12 @@
   "scripts": {
     "start": "node server/app.js",
     "dev": "node --watch server/app.js",
-    "test": "npm run test:phase6 && npm run test:journal && npm run audit",
+    "test": "npm run test:phase6 && npm run test:journal && npm run test:profile && npm run audit",
     "test:phase6": "node scripts/test-phase6.js",
     "audit": "node scripts/security-audit.js",
     "test:gas": "node scripts/test-apps-script.js",
-    "test:journal": "node scripts/test-journal.js"
+    "test:journal": "node scripts/test-journal.js",
+    "test:profile": "node scripts/test-profile.js"
   },
   "dependencies": {
     "connect-mongo": "^5.1.0",

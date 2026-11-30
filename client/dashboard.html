@@ -14,7 +14,6 @@
   <nav class="dp-navbar py-3">
     <div class="container d-flex align-items-center justify-content-between">
       <a href="/dashboard.html" class="dp-brand h4 mb-0 text-decoration-none">Days <span class="amp">&amp;</span> Places</a>
-      <button id="logout-btn" class="btn btn-dp-outline btn-sm">登出</button>
     </div>
   </nav>
 
@@ -22,14 +21,17 @@
     <div id="page-error" class="alert alert-warning d-none">資料載入失敗，請稍後重新整理。</div>
 
     <div id="dashboard-content" class="d-none">
-      <section class="dp-card p-4 mb-4 d-flex align-items-center gap-3">
-        <img id="user-avatar" class="dp-avatar d-none" alt="頭像">
-        <span id="user-avatar-fallback" class="dp-avatar-fallback d-none"></span>
-        <div>
-          <h1 class="h4 mb-1">你好，<span data-user-name></span></h1>
-          <div id="user-email" class="text-muted-dp small"></div>
+      <div class="row g-3 mb-4 align-items-stretch">
+        <div class="col-12 col-md-5">
+          <section class="dp-card p-4 h-100 d-flex flex-column justify-content-center">
+            <h1 class="h4 mb-1">你好，<span data-user-name></span></h1>
+            <div class="text-muted-dp small">準備好下一趟旅行了嗎？</div>
+          </section>
         </div>
-      </section>
+        <div class="col-12 col-md-7">
+          <section id="here-weather" class="dp-card p-4 h-100 dp-wx-card" aria-live="polite"></section>
+        </div>
+      </div>
 
       <form id="code-form" class="dp-card p-3 mb-3 d-flex flex-wrap align-items-center gap-2" autocomplete="off">
         <label for="code-input" class="mb-0 small">有邀請碼嗎？</label>
@@ -66,6 +68,7 @@
   <script src="/js/api.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/journal.js"></script>
+  <script src="/js/shell.js"></script>
   <script src="/js/requests.js"></script>
   <script src="/js/dashboard.js"></script>
   <footer class="dp-footer">© 2026 Sunny Han. All rights reserved.</footer>

@@ -8,28 +8,10 @@
     return;
   }
 
-  const u = data.user;
-  document.querySelectorAll('[data-user-name]').forEach((el) => (el.textContent = u.name));
-  document.getElementById('user-email').textContent = u.email;
-
-  const avatar = document.getElementById('user-avatar');
-  const fallback = document.getElementById('user-avatar-fallback');
-  fallback.textContent = (u.name || '?').trim().charAt(0).toUpperCase();
-  if (u.avatar) {
-    avatar.referrerPolicy = 'no-referrer'; // Google 頭像網址對 Referer 較敏感
-    avatar.onerror = () => { avatar.classList.add('d-none'); fallback.classList.remove('d-none'); };
-    avatar.src = u.avatar;
-    avatar.classList.remove('d-none');
-  } else {
-    fallback.classList.remove('d-none');
-  }
+  // 名稱、頭像與登出都在右上角的頭像選單（client/js/shell.js）；這裡只先填入名稱，避免畫面閃一下
+  document.querySelectorAll('[data-user-name]').forEach((el) => (el.textContent = data.user.name));
 
   document.getElementById('dashboard-content').classList.remove('d-none');
-
-  document.getElementById('logout-btn').addEventListener('click', async () => {
-    await apiFetch('/api/auth/logout', { method: 'POST' });
-    location.replace('/login.html');
-  });
 
   // ---- 旅行列表 ----
   function fill(containerId, trips, emptyText, opts) {

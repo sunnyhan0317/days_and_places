@@ -56,5 +56,15 @@ ck('天氣只由後端呼叫，前端不直接連外部天氣服務', !read('cli
 ck('天氣座標四捨五入後才送出', /Math.round\(n \* 100\) \/ 100/.test(wx));
 ck('天氣回應不含座標', !/latitude|longitude|lat:|lng:/.test(read('server/controllers/scheduleController.js').split('getTripWeather')[1] || ''));
 
+// 7. 個人資料與目前位置天氣
+const usersRoute = read('server/routes/users.js');
+ck('修改個人資料與天氣路由都要求登入', /router\.patch\('\/me', requireAuth/.test(usersRoute) && /router\.get\('\/me\/weather', requireAuth, hereLimit/.test(usersRoute));
+const pc = read('server/controllers/profileController.js');
+ck('修改個人資料只作用在 req.user，不接受使用者 ID', /const u = req\.user/.test(pc) && !/req\.(params|body)\.(id|userId)/.test(pc) && !/findByIdAndUpdate|findOneAndUpdate|updateOne/.test(pc));
+ck('頭像只接受小圖 data URL，並檢查檔頭（擋 SVG／外部網址）', read('server/utils/profile.js').includes('(?:jpeg|png|webp)') && !/svg/.test(read('server/utils/profile.js').replace(/\/\/.*$/gm, '')) && /MAGIC/.test(read('server/utils/profile.js')));
+ck('登入不會覆蓋使用者自訂的頭像', /!user\.avatarCustom/.test(read('server/controllers/authController.js')));
+ck('目前位置天氣只由後端呼叫，前端沒有直接連第三方', !read('client/js/shell.js').includes('open-meteo'));
+ck('目前位置天氣的座標不寫入 localStorage／sessionStorage', !/(local|session)Storage\.setItem\([^)]*(lat|lng|coords)/i.test(read('client/js/shell.js')));
+
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);
