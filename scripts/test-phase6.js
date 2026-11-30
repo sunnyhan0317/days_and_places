@@ -7,6 +7,7 @@ process.env.TOKEN_ENC_KEY = 'a'.repeat(64);
 let seq = 0;
 const oid = () => String(++seq).padStart(24, '0');
 const match = (d, q) => Object.entries(q).every(([k, v]) => {
+  if (v && typeof v === 'object' && v.$lt !== undefined) return String(d[k]) < String(v.$lt);
   if (v && typeof v === 'object' && v.$in) return v.$in.map(String).includes(String(d[k]));
   const dv = d[k] && d[k]._id ? d[k]._id : d[k];
   return String(dv) === String(v);
@@ -23,7 +24,7 @@ function makeModel(name, defaults = {}, refs = {}, uniq = null) {
   const query = (list) => {
     let out = list; const q = {
       populate(field) { out.forEach((d) => { const t = refs[field]; const cur = d[field] && d[field]._id ? d[field]._id : d[field]; if (t) d[field] = t.rows.find((x) => String(x._id) === String(cur)) || null; }); return q; },
-      sort() { return q; }, limit() { return q; }, select() { return q; },
+      sort(spec) { const [k, dir] = Object.entries(spec || {})[0] || []; if (k) out = [...out].sort((a, b) => (String(a[k]) < String(b[k]) ? -dir : String(a[k]) > String(b[k]) ? dir : 0)); return q; }, limit(n) { out = out.slice(0, n); return q; }, select() { return q; },
       then(res, rej) { return Promise.resolve(out).then(res, rej); },
     };
     return q;
@@ -64,7 +65,7 @@ const Trip = makeModel('Trip', {}, { ownerId: User });
 const Membership = makeModel('Membership', { status: 'active', sheetShareStatus: 'none' }, { userId: User, tripId: Trip }, (a, b) => String(a.tripId) === String(b.tripId) && String(a.userId) === String(b.userId));
 const JoinRequest = makeModel('JoinRequest', { status: 'Pending', message: '' }, { userId: User, tripId: Trip }, (a, b) => a.status === 'Pending' && b.status === 'Pending' && String(a.tripId) === String(b.tripId) && String(a.userId) === String(b.userId));
 const DataSource = makeModel('DataSource');
-const ActivityLog = makeModel('ActivityLog');
+const ActivityLog = makeModel('ActivityLog', {}, { actorId: User, targetUserId: User });
 
 // 假 Google Drive：用一個陣列模擬試算表權限
 class GoogleAuthError extends Error {}
@@ -86,6 +87,7 @@ const mocks = {
   [path.resolve('server/models/Membership.js')]: Membership, [path.resolve('server/models/JoinRequest.js')]: JoinRequest,
   [path.resolve('server/models/DataSource.js')]: DataSource, [path.resolve('server/models/ActivityLog.js')]: ActivityLog,
   [path.resolve('server/services/googleDrive.js')]: google,
+  [path.resolve('server/services/appsScript.js')]: { callAppsScript: async () => ({}), AppsScriptError: class extends Error {} },
 };
 const origLoad = Module._load;
 Module._load = function (request, parent, ...rest) {
@@ -108,9 +110,10 @@ const { newToken } = require('../server/utils/invite');
 const uid = (m) => (m.userId && m.userId._id) || m.userId;
 let pass = 0, fail = 0;
 const ck = (n, c, x) => { c ? pass++ : fail++; console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${!c && x !== undefined ? ' → ' + JSON.stringify(x) : ''}`); };
-function call(handler, { user, trip, params = {}, body = {} }) {
+function call(handler, opts) {
+  const { user, trip, params = {}, body = {} } = opts;
   return new Promise((resolve, reject) => {
-    const req = { user, trip, params, body, membership: null };
+    const req = { user, trip, params, body: body || {}, query: opts.query || {}, membership: opts.membership || null };
     const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { resolve({ status: this.statusCode, body: b }); return this; } };
     handler(req, res, reject);
   });
@@ -281,6 +284,108 @@ function call(handler, { user, trip, params = {}, body = {} }) {
   ck('名稱不符不能刪除', r.status === 400 && r.body.code === 'CONFIRM_MISMATCH' && Trip.rows.some((t) => t._id === tripDoc._id));
   r = await call(tripCtl.deleteTrip, { user: owner, params: { id: tripDoc._id }, body: { confirmTitle: 'Tokyo' } });
   ck('永久刪除：旅行、成員、申請、資料來源都清掉', r.status === 200 && !Trip.rows.some((t) => t._id === tripDoc._id) && !Membership.rows.some((m) => String(m.tripId && m.tripId._id || m.tripId) === String(tripDoc._id)) && !JoinRequest.rows.some((j) => String(j.tripId) === String(tripDoc._id)) && !DataSource.rows.some((d) => String(d.tripId) === String(tripDoc._id)));
+
+  // ---- 邀請碼 ----
+  const bob2 = await User.create({ name: 'Bella', email: 'bella@x.com' });
+  const trip3 = Trip.rows.find((t) => t._id === trip._id);
+  // 資料庫在前面被永久刪除，重建一個新旅行來測
+  const tripB = await Trip.create({ title: 'Osaka', destination: 'JP', ownerId: owner._id, status: 'active' });
+  await Membership.create({ tripId: tripB._id, userId: owner._id, role: 'Owner' });
+  r = await call(join.createInvite, { user: owner, trip: tripB });
+  const codeShown = r.body.code, tokenB = r.body.token;
+  ck('產生邀請碼：XXXX-XXXX 格式、不含易混淆字元', /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/.test(codeShown), codeShown);
+  ck('資料庫沒有存邀請碼明文', !JSON.stringify(Trip.rows.find((t) => t._id === tripB._id)).includes(codeShown.replace('-', '')));
+  r = await call(join.getInvite, { user: owner, trip: tripB });
+  ck('Owner 可再次看到同一組邀請碼', r.body.code === codeShown && r.body.token === tokenB);
+  r = await call(join.previewInvite, { user: bob2, params: { code: codeShown.toLowerCase().replace('-', ' ') } });
+  ck('輸入邀請碼（小寫、空格）也能找到旅行', r.status === 200 && r.body.trip.title === 'Osaka', r);
+  r = await call(join.previewInvite, { user: bob2, params: { code: 'AAAA-AAAA' } });
+  ck('錯誤的邀請碼 → 404', r.status === 404 && r.body.code === 'INVITE_INVALID');
+  r = await call(join.previewInvite, { user: bob2, params: { code: 'abc' } });
+  ck('格式不符的邀請碼 → 404', r.status === 404);
+  r = await call(join.applyToJoin, { user: bob2, params: { code: codeShown }, body: { message: '用邀請碼' } });
+  ck('用邀請碼送出申請', r.status === 201);
+  r = await call(join.applyToJoin, { user: bob2, params: { code: codeShown }, body: {} });
+  ck('用邀請碼重複申請被擋', r.status === 409 && r.body.code === 'ALREADY_PENDING');
+  const oldCode = codeShown;
+  r = await call(join.createInvite, { user: owner, trip: tripB });
+  ck('重新產生後邀請碼改變', r.body.code !== oldCode);
+  const newCodeShown = r.body.code;
+  r = await call(join.previewInvite, { user: bob2, params: { code: oldCode } });
+  ck('重新產生後舊邀請碼失效', r.status === 404);
+  await call(join.disableInvite, { user: owner, trip: tripB });
+  r = await call(join.previewInvite, { user: bob2, params: { code: newCodeShown } });
+  ck('停用後邀請碼失效', r.status === 404);
+  // 舊版邀請（只有連結、沒有碼）：getInvite 會補發
+  await call(join.createInvite, { user: owner, trip: tripB });
+  const rowB = Trip.rows.find((t) => t._id === tripB._id); delete rowB.inviteCodeHash; delete rowB.inviteCodeEnc;
+  r = await call(join.getInvite, { user: owner, trip: tripB });
+  ck('舊邀請沒有碼時會自動補發，連結不變', !!r.body.code && r.body.enabled);
+  r = await call(join.previewInvite, { user: bob2, params: { code: r.body.code } });
+  ck('補發的邀請碼可用', r.status === 200);
+
+  // ---- 請求限制 ----
+  const { rateLimit } = require('../server/middleware/rateLimit');
+  const lim = rateLimit({ name: 't', windowMs: 1000, max: 3 });
+  const hitLim = (u) => new Promise((resolve) => lim({ user: u, ip: '1.1.1.1' }, { set() {}, status(c) { this.c = c; return this; }, json() { resolve(this.c); } }, () => resolve(200)));
+  const codes = []; for (let i = 0; i < 5; i++) codes.push(await hitLim({ _id: 'u1' }));
+  ck('請求限制：前 3 次通過，之後 429', codes.join() === '200,200,200,429,429', codes);
+  ck('請求限制：不同使用者各自計算', (await hitLim({ _id: 'u2' })) === 200);
+
+  // ---- 離開旅行 ----
+  const tripC = await Trip.create({ title: 'Kyoto', destination: 'JP', ownerId: owner._id, status: 'active' });
+  await Membership.create({ tripId: tripC._id, userId: owner._id, role: 'Owner' });
+  await DataSource.create({ tripId: tripC._id, spreadsheetId: 'K'.repeat(30), status: 'active' });
+  const eve = await User.create({ name: 'Eve', email: 'eve@x.com' });
+  const frank = await User.create({ name: 'Frank', email: 'frank@x.com' });
+  const mEve = await Membership.create({ tripId: tripC._id, userId: eve._id, role: 'Editor' });
+  await Membership.create({ tripId: tripC._id, userId: frank._id, role: 'Viewer' });
+  drive.perms = [{ id: 'o', emailAddress: 'own@x.com', role: 'owner', type: 'user' }, { id: 'pf', emailAddress: 'bot@x.com', role: 'writer', type: 'user' }];
+  await sheetAccess.grantAllEditors(tripC);
+  const tripCDoc = Trip.rows.find((t) => t._id === tripC._id);
+  const ownerM = Membership.rows.find((m) => m.tripId === tripC._id && uid(m) === owner._id);
+  r = await call(members.leaveTrip, { user: owner, trip: tripCDoc, membership: ownerM });
+  ck('Owner 不能直接退出', r.status === 409 && r.body.code === 'OWNER_CANNOT_LEAVE' && ownerM.status === 'active');
+  r = await call(members.leaveTrip, { user: eve, trip: tripCDoc, membership: mEve });
+  ck('Editor 退出：網站權限立即失效', r.status === 200 && mEve.status === 'revoked' && mEve.revokedReason === 'left');
+  ck('Editor 退出：試算表編輯權限被移除', !drive.perms.some((p) => p.emailAddress === 'eve@x.com'));
+  r = await call(join.previewInvite, { user: eve, params: { token } });
+  ck('退出後再用邀請需重新申請（不會直接回到旅行）', r.status === 404 || r.body.state !== 'member');
+
+  // ---- 轉移擁有權 ----
+  const mFrank = Membership.rows.find((m) => m.tripId === tripC._id && uid(m) === frank._id);
+  drive.perms = [{ id: 'o', emailAddress: 'own@x.com', role: 'owner', type: 'user' }, { id: 'pf', emailAddress: 'bot@x.com', role: 'writer', type: 'user' }];
+  const mGrace = await Membership.create({ tripId: tripC._id, userId: (await User.create({ name: 'Grace', email: 'grace@x.com' }))._id, role: 'Editor' });
+  await sheetAccess.grantAllEditors(tripCDoc);
+  r = await call(members.transferOwnership, { user: owner, trip: tripCDoc, membership: ownerM, body: { memberId: mFrank._id, confirmTitle: 'kyoto' } });
+  ck('轉移：名稱不符被擋', r.status === 400 && r.body.code === 'CONFIRM_MISMATCH' && tripCDoc.ownerId === owner._id);
+  r = await call(members.transferOwnership, { user: owner, trip: tripCDoc, membership: ownerM, body: { memberId: ownerM._id, confirmTitle: 'Kyoto' } });
+  ck('轉移：不能轉給自己', r.status === 409);
+  r = await call(members.transferOwnership, { user: owner, trip: tripCDoc, membership: ownerM, body: { memberId: mEve._id, confirmTitle: 'Kyoto' } });
+  ck('轉移：不能轉給已退出的成員', r.status === 404);
+  r = await call(members.transferOwnership, { user: owner, trip: tripCDoc, membership: ownerM, body: { memberId: 'x', confirmTitle: 'Kyoto' } });
+  ck('轉移：成員 ID 格式錯誤 → 404', r.status === 404);
+  r = await call(members.transferOwnership, { user: owner, trip: tripCDoc, membership: ownerM, body: { memberId: mFrank._id, confirmTitle: 'Kyoto' } });
+  ck('轉移成功，並提示新 Owner 需要重新連結試算表', r.status === 200 && r.body.needsSheet === true, r);
+  ck('轉移：旅行的 ownerId 改為新 Owner', tripCDoc.ownerId === frank._id);
+  ck('轉移：新 Owner 的成員角色為 Owner、原 Owner 降為 Editor', mFrank.role === 'Owner' && ownerM.role === 'Editor');
+  ck('轉移：試算表連結解除（資料來源刪除）', !DataSource.rows.some((d) => d.tripId === tripC._id));
+  ck('轉移：成員在試算表上的權限全被移除', !drive.perms.some((p) => p.emailAddress === 'grace@x.com'));
+  ck('轉移：試算表本身不被刪除（沒有呼叫刪除檔案）', !drive.calls.some((c) => String(c).startsWith('delete')));
+  ck('轉移後恰好一位 Owner', Membership.rows.filter((m) => m.tripId === tripC._id && m.role === 'Owner' && m.status === 'active').length === 1);
+
+  // ---- 活動紀錄 ----
+  for (let i = 0; i < 35; i++) await ActivityLog.create({ tripId: tripC._id, actorId: frank._id, action: 'datasource.unlink', meta: { spreadsheetId: 'SECRET_SHEET_ID', role: 'Editor', warnings: ['X'] } });
+  r = await call(members.listActivity, { user: frank, trip: tripCDoc, params: {}, query: {} });
+  ck('活動紀錄：第一頁 30 筆、還有更多', r.body.entries.length === 30 && r.body.hasMore === true, r.body.entries.length);
+  ck('活動紀錄：由新到舊', r.body.entries[0].id > r.body.entries[29].id);
+  ck('活動紀錄：不外洩試算表 ID，只保留白名單欄位', !JSON.stringify(r.body).includes('SECRET_SHEET_ID') && r.body.entries[0].meta.role === 'Editor');
+  const p1 = r.body;
+  r = await call(members.listActivity, { user: frank, trip: tripCDoc, params: {}, query: { before: p1.next } });
+  ck('活動紀錄：下一頁沒有重複', r.body.entries.every((e) => !p1.entries.some((x) => x.id === e.id)) && r.body.entries.length > 0);
+  r = await call(members.listActivity, { user: frank, trip: tripCDoc, params: {}, query: { before: 'abc' } });
+  ck('活動紀錄：before 格式錯誤 → 400', r.status === 400);
+  ck('活動紀錄只回傳該旅行的紀錄', (await call(members.listActivity, { user: owner, trip: tripB, params: {}, query: {} })).body.entries.every((e) => e.action !== 'datasource.unlink'));
 
   // 沒有任何行程內容的寫入端點
   const routes = require('fs').readFileSync('server/routes/trips.js', 'utf8');

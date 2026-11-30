@@ -10,9 +10,10 @@ const DPRequests = (function () {
   };
 
   const ERR = {
-    INVITE_INVALID: '邀請連結無效或已失效，請向旅行的擁有者索取新的連結。',
+    INVITE_INVALID: '邀請連結或邀請碼無效、已停用或已失效，請向旅行的擁有者確認。',
     ALREADY_MEMBER: '你已經是這個旅行的成員。',
     ALREADY_PENDING: '你已經送出申請，請等待擁有者審核。',
+    RATE_LIMITED: '嘗試次數過多，請 10 分鐘後再試。',
     ALREADY_REVIEWED: '這筆申請已經被處理過了。',
     TOO_MANY: '待審核的申請過多，請等待部分申請被處理。',
   };
@@ -31,8 +32,12 @@ const DPRequests = (function () {
     if (q) history.replaceState(null, '', location.pathname); // 立刻把邀請碼從網址列拿掉
     if (!token || !TOKEN.test(token)) return;
     store.del();
+    return showInvite(box, `/api/invites/${token}`);
+  }
 
-    const res = await apiFetch(`/api/invites/${token}`);
+  // 顯示邀請卡片並處理申請。base 是 /api/invites/<連結碼> 或 /api/invites/code/<邀請碼>
+  async function showInvite(box, base) {
+    const res = await apiFetch(base);
     box.classList.remove('d-none');
     box.replaceChildren();
     const card = h('div', { class: 'dp-card p-4' });
@@ -60,7 +65,7 @@ const DPRequests = (function () {
       const out = h('div', { class: 'mt-2' });
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        const r = await apiFetch(`/api/invites/${token}/requests`, { method: 'POST', body: JSON.stringify({ message: msg.value }) });
+        const r = await apiFetch(`${base}/requests`, { method: 'POST', body: JSON.stringify({ message: msg.value }) });
         if (r.status === 401) return location.replace('/login.html');
         if (r.ok || (r.data && r.data.code === 'ALREADY_PENDING')) {
           card.replaceChildren(h('div', { class: 'alert alert-success mb-0', text: '申請已送出！擁有者核准後，旅行會出現在「我加入的旅行計畫」。' }));
@@ -135,5 +140,16 @@ const DPRequests = (function () {
     return refresh;
   }
 
-  return { initInvite, renderPending, renderMine };
+  // ---- 申請者：輸入邀請碼 ----
+  function initCodeEntry(form, input, box) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = input.value.replace(/[\s-]/g, '').toUpperCase();
+      if (code.length !== 8) { box.classList.remove('d-none'); box.replaceChildren(h('div', { class: 'alert alert-warning mb-0', text: '邀請碼共 8 碼，格式像 ABCD-2345。' })); return; }
+      await showInvite(box, `/api/invites/code/${encodeURIComponent(code)}`);
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+
+  return { initInvite, initCodeEntry, renderPending, renderMine };
 })();

@@ -124,6 +124,7 @@
 
   loadTrips();
   DPRequests.initInvite(document.getElementById('invite-box'), loadTrips);
+  DPRequests.initCodeEntry(document.getElementById('code-form'), document.getElementById('code-input'), document.getElementById('invite-box'));
   DPRequests.renderPending(document.getElementById('pending-requests'), '/api/requests/pending', { showTrip: true, onChange: loadTrips });
   DPRequests.renderMine(document.getElementById('my-requests-section'), document.getElementById('my-requests'));
 })();

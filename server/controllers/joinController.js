@@ -4,7 +4,7 @@ const Membership = require('../models/Membership');
 const JoinRequest = require('../models/JoinRequest');
 const ActivityLog = require('../models/ActivityLog');
 const { encrypt, decrypt } = require('../utils/crypto');
-const { newToken, hashToken, isTokenFormat } = require('../utils/invite');
+const { newToken, hashToken, isTokenFormat, newCode, normalizeCode, isCodeFormat, formatCode, hashCode } = require('../utils/invite');
 const { HttpError, sendHttpError } = require('../utils/httpError');
 const sheetAccess = require('../services/sheetAccess');
 
@@ -28,9 +28,23 @@ async function tripFromToken(token) {
 
 // ---------- 申請者端 ----------
 
-// GET /api/invites/:token
+// 依邀請碼找旅行（同樣：不存在、已停用、已封存一律 404）
+async function tripFromCode(rawCode) {
+  const code = normalizeCode(rawCode);
+  if (!isCodeFormat(code)) throw new HttpError(404, 'INVITE_INVALID', '邀請碼無效或已失效');
+  const trip = await Trip.findOne({ inviteCodeHash: hashCode(code), inviteEnabled: true, status: 'active' })
+    .select('+inviteCodeHash')
+    .populate('ownerId', 'name');
+  if (!trip) throw new HttpError(404, 'INVITE_INVALID', '邀請碼無效或已失效');
+  return trip;
+}
+
+// 路由用 :token 或 :code 其中一個，統一在這裡解析
+const resolveTrip = (req) => (req.params.code !== undefined ? tripFromCode(req.params.code) : tripFromToken(req.params.token));
+
+// GET /api/invites/:token 或 /api/invites/code/:code
 const previewInvite = wrap(async (req, res) => {
-  const trip = await tripFromToken(req.params.token);
+  const trip = await resolveTrip(req);
   const membership = await Membership.findOne({ tripId: trip._id, userId: req.user._id });
   const pending = await JoinRequest.findOne({ tripId: trip._id, userId: req.user._id, status: 'Pending' });
   let state = 'can_apply';
@@ -47,7 +61,7 @@ const previewInvite = wrap(async (req, res) => {
 
 // POST /api/invites/:token/requests
 const applyToJoin = wrap(async (req, res) => {
-  const trip = await tripFromToken(req.params.token);
+  const trip = await resolveTrip(req);
   const message = typeof (req.body || {}).message === 'string' ? req.body.message.trim() : '';
   if (message.length > 200) throw new HttpError(400, 'VALIDATION', '附註最多 200 字');
 
@@ -83,10 +97,19 @@ const myRequests = wrap(async (req, res) => {
 // ---------- Owner：邀請連結 ----------
 
 async function readInvite(trip) {
-  const t = await Trip.findById(trip._id).select('+inviteTokenEnc');
+  const t = await Trip.findById(trip._id).select('+inviteTokenEnc +inviteCodeEnc +inviteCodeHash');
   if (!t.inviteEnabled || !t.inviteTokenEnc) return { enabled: false };
   try {
-    return { enabled: true, token: decrypt(t.inviteTokenEnc, aad(t._id)) };
+    const token = decrypt(t.inviteTokenEnc, aad(t._id));
+    let code;
+    if (t.inviteCodeEnc) {
+      code = decrypt(t.inviteCodeEnc, aad(t._id) + ':code');
+    } else {
+      // 這個邀請是加入「邀請碼」功能之前建立的：補發一組碼，原本的連結不變
+      code = newCode();
+      await Trip.updateOne({ _id: t._id }, { $set: { inviteCodeHash: hashCode(code), inviteCodeEnc: encrypt(code, aad(t._id) + ':code') } });
+    }
+    return { enabled: true, token, code: formatCode(code) };
   } catch (e) {
     return { enabled: false, broken: true }; // 金鑰更換後無法解密，請 Owner 重新產生
   }
@@ -98,17 +121,26 @@ const getInvite = wrap(async (req, res) => res.json({ ok: true, ...(await readIn
 // POST /api/trips/:id/invite：產生（或重新產生，舊連結立即失效）
 const createInvite = wrap(async (req, res) => {
   const token = newToken();
+  const code = newCode();
   await Trip.updateOne(
     { _id: req.trip._id },
-    { $set: { inviteEnabled: true, inviteTokenHash: hashToken(token), inviteTokenEnc: encrypt(token, aad(req.trip._id)) } }
+    {
+      $set: {
+        inviteEnabled: true,
+        inviteTokenHash: hashToken(token),
+        inviteTokenEnc: encrypt(token, aad(req.trip._id)),
+        inviteCodeHash: hashCode(code),
+        inviteCodeEnc: encrypt(code, aad(req.trip._id) + ':code'),
+      },
+    }
   );
   await ActivityLog.create({ tripId: req.trip._id, actorId: req.user._id, action: 'invite.create' });
-  res.json({ ok: true, enabled: true, token });
+  res.json({ ok: true, enabled: true, token, code: formatCode(code) });
 });
 
 // DELETE /api/trips/:id/invite：停用。已送出的申請仍保留，Owner 可繼續審核
 const disableInvite = wrap(async (req, res) => {
-  await Trip.updateOne({ _id: req.trip._id }, { $set: { inviteEnabled: false }, $unset: { inviteTokenHash: 1, inviteTokenEnc: 1 } });
+  await Trip.updateOne({ _id: req.trip._id }, { $set: { inviteEnabled: false }, $unset: { inviteTokenHash: 1, inviteTokenEnc: 1, inviteCodeHash: 1, inviteCodeEnc: 1 } });
   await ActivityLog.create({ tripId: req.trip._id, actorId: req.user._id, action: 'invite.disable' });
   res.json({ ok: true, enabled: false });
 });

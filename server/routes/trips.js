@@ -4,7 +4,7 @@ const { loadMembership, requireOwner } = require('../middleware/tripAccess');
 const { createTrip, listTrips, getTrip, archiveTrip, listArchived, restoreTrip, deleteTrip } = require('../controllers/tripController');
 const { getDataSource, createDataSource, linkDataSource, unlinkDataSource, upgradeDataSource } = require('../controllers/dataSourceController');
 const { getSchedule, getNotes } = require('../controllers/scheduleController');
-const { listMembers, listMembersAdmin, changeRole, revokeMember, retryShare, syncPermissions } = require('../controllers/memberController');
+const { listMembers, listMembersAdmin, changeRole, revokeMember, retryShare, syncPermissions, leaveTrip, transferOwnership, listActivity } = require('../controllers/memberController');
 const join = require('../controllers/joinController');
 
 const router = express.Router();
@@ -46,5 +46,8 @@ router.patch('/:id/members/:mid', loadMembership, requireOwner, changeRole);
 router.post('/:id/members/:mid/revoke', loadMembership, requireOwner, revokeMember);
 router.post('/:id/members/:mid/retry-share', loadMembership, requireOwner, retryShare);
 router.post('/:id/sync-permissions', loadMembership, requireOwner, syncPermissions);
+router.post('/:id/transfer', loadMembership, requireOwner, transferOwnership);
+router.get('/:id/activity', loadMembership, requireOwner, listActivity);
+router.post('/:id/leave', loadMembership, leaveTrip); // 任何成員都能自己退出；Owner 會被控制器擋下
 
 module.exports = router;

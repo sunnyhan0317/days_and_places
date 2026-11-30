@@ -117,3 +117,8 @@ textarea.form-control { border: 1px solid var(--dp-line); padding: .5rem .6rem; 
 .btn-dp-danger { background: var(--dp-seal); border: 1px solid var(--dp-seal); color: #fbfaf6; border-radius: var(--dp-radius); padding: .3rem 1rem; letter-spacing: .12em; }
 .btn-dp-danger:hover { background: #8e3a2d; border-color: #8e3a2d; color: #fbfaf6; }
 .btn-dp-danger:disabled { background: var(--dp-line); border-color: var(--dp-line); color: var(--dp-muted); }
+
+/* 邀請碼：像手帳上蓋的一枚章 */
+.invite-code { font-family: "Shippori Mincho", "Noto Serif TC", serif; font-size: 1.6rem; letter-spacing: .3em; padding: .2rem 1rem .2rem 1.3rem; border: 1px solid var(--dp-ink); border-radius: var(--dp-radius); user-select: all; }
+.activity-row { display: flex; gap: 1rem; padding: .45rem 0; border-bottom: 1px dotted var(--dp-line); font-size: .9rem; flex-wrap: wrap; }
+.activity-time { color: var(--dp-muted); font-size: .8rem; min-width: 10.5rem; }

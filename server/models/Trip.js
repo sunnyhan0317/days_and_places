@@ -19,6 +19,9 @@ const tripSchema = new mongoose.Schema(
     inviteEnabled: { type: Boolean, default: false },
     inviteTokenHash: { type: String, unique: true, sparse: true, select: false },
     inviteTokenEnc: { type: String, select: false },
+    // 邀請碼（與邀請連結同時啟用、同時失效）。存 HMAC 供查詢，加密原文供 Owner 查看
+    inviteCodeHash: { type: String, unique: true, sparse: true, select: false },
+    inviteCodeEnc: { type: String, select: false },
   },
   { timestamps: true }
 );

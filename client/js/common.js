@@ -104,6 +104,7 @@ const WARNING_TEXT = {
   SHEET_RESTORE_FAILED: '旅行已還原，但試算表沒能移出垃圾桶，請到 Google Drive 的垃圾桶手動還原。',
   SHEET_MISSING: '旅行已還原，但找不到原本的試算表（可能已被永久刪除）。請在旅行頁重新連結或建立試算表。',
   MEMBER_PERMISSION_GRANT_FAILED: '旅行已還原，但編輯者的試算表權限沒能補發，請到「成員與申請管理」按「檢查並同步」。',
+  TRIGGER_REMOVE_FAILED: '試算表上的自動化設定沒能清除，不影響使用。',
   PERMISSION_REMOVE_FAILED: '平台帳號在試算表上的權限沒能移除，不影響使用。',
 };
 const warningsText = (list) => (list || []).map((w) => WARNING_TEXT[w]).filter(Boolean).join('\n');

@@ -24,7 +24,7 @@ ck('前端沒有對 schedule/notes 發出寫入請求', !feWrites.length, feWrit
 
 // 3. 所有 /api/trips 路由都要求登入；管理類路由都要求 Owner
 ck('trips 路由整體套用 requireAuth', /router\.use\(requireAuth\)/.test(tripsRoutes));
-const adminLines = tripsRoutes.split('\n').filter((l) => /router\.(post|patch|delete|get)\('\/:id\/(invite|requests|members\/admin|members\/:mid|sync-permissions|data-source)/.test(l));
+const adminLines = tripsRoutes.split('\n').filter((l) => /router\.(post|patch|delete|get)\('\/:id\/(invite|requests|members\/admin|members\/:mid|sync-permissions|transfer|activity|data-source)/.test(l));
 ck('所有管理路由都有 requireOwner', adminLines.length >= 10 && adminLines.every((l) => l.includes('requireOwner')), adminLines.filter((l) => !l.includes('requireOwner')).join(' | '));
 // 已封存旅行的還原／永久刪除不經 loadMembership（它只放行 active 旅行），改由控制器內的 loadArchivedOwn 檢查「Owner 且已封存」
 const ARCHIVED_OK = [/'\/:id\/restore'/, /router\.delete\('\/:id',/];

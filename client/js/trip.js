@@ -75,6 +75,26 @@
       chip.appendChild(h('span', { class: `role-badge role-${m.role.toLowerCase()}`, text: roleLabel(m.role) }));
       box.appendChild(chip);
     });
+    if (!isOwner) {
+      const leave = h('button', { class: 'btn btn-dp-outline btn-sm d-block mt-3', text: '退出這個旅行', attrs: { type: 'button' } });
+      leave.addEventListener('click', leaveTrip);
+      box.appendChild(leave);
+    }
+  }
+
+  async function leaveTrip() {
+    const yes = await confirmDialog({
+      title: '退出這個旅行？',
+      body: ['退出後，你將無法再查看這個旅行，也會失去 Google Sheets 的編輯權限（如果有的話）。', '之後想回來，需要重新取得邀請並由擁有者再次核准。'],
+      confirmText: '退出旅行',
+      danger: true,
+    });
+    if (!yes) return;
+    const r = await apiFetch(`${tripUrl}/leave`, { method: 'POST' });
+    if (r.status === 401) return location.replace('/login.html');
+    if (!r.ok) return alert('退出失敗，請稍後再試。');
+    if (r.data.sheet && /failed/.test(r.data.sheet.status)) alert('你已退出旅行，但 Google 試算表的權限尚未移除成功，請聯絡擁有者使用「檢查並同步」。');
+    location.replace('/dashboard.html');
   }
 
   // 資料提醒（僅 Owner / Editor 會收到，含列號，方便回到 Google Sheets 修正）
