@@ -1,0 +1,97 @@
+// 天氣預報：使用 Open-Meteo（免費、不需金鑰）。只在後端呼叫，瀏覽器不會直接連到第三方。
+// 隱私：只送出「四捨五入到小數點後 2 位的座標」，不送任何使用者資料。
+// 限制：預報只涵蓋今天起約 15 天；超出範圍的日期沒有資料，不會用歷史資料或猜測代替。
+const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const TTL_MS = 60 * 60 * 1000;
+const TIMEOUT_MS = 5000;
+const DAY_MS = 86400000;
+
+const cache = new Map(); // key -> { at, value }
+const cacheGet = (k, now) => { const e = cache.get(k); return e && now - e.at < TTL_MS ? e.value : null; };
+const cacheSet = (k, value, now) => { if (cache.size > 500) cache.clear(); cache.set(k, { at: now, value }); };
+
+const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const round2 = (n) => Math.round(n * 100) / 100;
+
+async function getJson(fetchImpl, url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 行程中有座標的景點取中心點
+function centroid(stops) {
+  const pts = stops.filter((s) => typeof s.latitude === 'number' && typeof s.longitude === 'number'
+    && Math.abs(s.latitude) <= 90 && Math.abs(s.longitude) <= 180);
+  if (!pts.length) return null;
+  return {
+    lat: round2(pts.reduce((a, s) => a + s.latitude, 0) / pts.length),
+    lng: round2(pts.reduce((a, s) => a + s.longitude, 0) / pts.length),
+  };
+}
+
+async function geocode(name, fetchImpl) {
+  const q = `${GEOCODE_URL}?name=${encodeURIComponent(name)}&count=1&language=zh&format=json`;
+  const data = await getJson(fetchImpl, q);
+  const r = data && data.results && data.results[0];
+  if (!r || num(r.latitude) === null || num(r.longitude) === null) return null;
+  return { lat: round2(r.latitude), lng: round2(r.longitude) };
+}
+
+// 回傳 { available, reason?, location?, days: { 'YYYY-MM-DD': { code, max, min, rain } } }
+async function getWeather({ stops, destination, startDate, endDate }, { fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
+  // 預報範圍：今天起 14 天（比 Open-Meteo 的 15 天略保守，避免時區差一天）
+  const from = Math.max(Date.parse(`${startDate}T00:00:00Z`), now - DAY_MS);
+  const to = Math.min(Date.parse(`${endDate}T00:00:00Z`), now + 14 * DAY_MS);
+  const start = ymd(from), end = ymd(to);
+  if (from > to) return { available: false, reason: 'OUT_OF_RANGE' };
+
+  let loc = centroid(stops);
+  if (!loc) {
+    const key = `geo:${String(destination).trim().toLowerCase()}`;
+    loc = cacheGet(key, now);
+    if (!loc) {
+      try { loc = await geocode(destination, fetchImpl); } catch (e) { return { available: false, reason: 'UPSTREAM' }; }
+      if (!loc) return { available: false, reason: 'NO_LOCATION' };
+      cacheSet(key, loc, now);
+    }
+  }
+
+  const key = `wx:${loc.lat},${loc.lng}:${start}:${end}`;
+  const hit = cacheGet(key, now);
+  if (hit) return hit;
+
+  const url = `${FORECAST_URL}?latitude=${loc.lat}&longitude=${loc.lng}`
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+    + `&timezone=auto&start_date=${start}&end_date=${end}`;
+  let data;
+  try { data = await getJson(fetchImpl, url); } catch (e) { return { available: false, reason: 'UPSTREAM' }; }
+  const d = data && data.daily;
+  if (!d || !Array.isArray(d.time)) return { available: false, reason: 'UPSTREAM' };
+
+  const days = {};
+  d.time.forEach((date, i) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const code = num(d.weather_code && d.weather_code[i]);
+    if (code === null) return;
+    days[date] = {
+      code,
+      max: num(d.temperature_2m_max && d.temperature_2m_max[i]),
+      min: num(d.temperature_2m_min && d.temperature_2m_min[i]),
+      rain: num(d.precipitation_probability_max && d.precipitation_probability_max[i]),
+    };
+  });
+  const value = { available: Object.keys(days).length > 0, reason: Object.keys(days).length ? undefined : 'UPSTREAM', location: loc, days };
+  if (value.available) cacheSet(key, value, now);
+  return value;
+}
+
+module.exports = { getWeather, centroid };

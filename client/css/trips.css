@@ -28,3 +28,15 @@
 
 .trip-hero { overflow: visible; }
 .trip-hero img { width: 100%; max-height: 260px; object-fit: cover; display: block; filter: saturate(.8); }
+
+/* 旅行回顧：一頁手帳 */
+.recap-page { padding: 2rem 1.6rem; }
+.recap-head { border-bottom: 1px solid var(--dp-line); padding-bottom: 1rem; margin-bottom: 1.4rem; }
+.recap-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 1.2rem 1rem; margin-bottom: 1.4rem; }
+.recap-num { font-family: "Shippori Mincho", "Noto Serif TC", serif; font-size: 1.7rem; line-height: 1.2; color: var(--dp-indigo); }
+.recap-label { font-size: .8rem; color: var(--dp-muted); letter-spacing: .1em; }
+.recap-line { font-size: .95rem; padding: .35rem 0; border-bottom: 1px dotted var(--dp-line); }
+.recap-stamps { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+.recap-day { padding: .6rem 0; border-bottom: 1px dotted var(--dp-line); }
+.recap-day-head { font-size: .8rem; color: var(--dp-indigo); letter-spacing: .12em; }
+.recap-day-body { font-size: .95rem; }

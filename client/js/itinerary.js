@@ -75,8 +75,9 @@ const DPItinerary = (function () {
       frame: $('map-frame'), empty: $('map-empty'), caption: $('map-caption'),
       btnStop: $('map-btn-stop'), btnDay: $('map-btn-day'), dayLink: $('map-day-link'),
       linkNote: $('map-link-note'), mapNote: $('map-note'), panel: $('map-panel'),
+      today: $('today-panel'), weather: $('day-weather'),
     };
-    const S = { schedule: [], notes: [], dates: [], dayNo: {}, byDate: {}, date: null, selectedId: null, mapMode: 'day', start: opts.startDate, end: opts.endDate };
+    const S = { schedule: [], notes: [], dates: [], dayNo: {}, byDate: {}, date: null, selectedId: null, mapMode: 'day', start: opts.startDate, end: opts.endDate, weather: {} };
     const stopsOfDay = () => S.byDate[S.date] || [];
     const defaultMode = () => (stopsOfDay().length >= 2 ? 'day' : 'stop');
 
@@ -96,7 +97,58 @@ const DPItinerary = (function () {
       }
       renderTabs();
       renderDay();
+      renderToday();
     }
+
+    // ---- 天氣（預報只涵蓋未來約兩週，沒有資料的日期不顯示）----
+    function setWeather(days) { S.weather = days || {}; renderWeather(); }
+    function renderWeather() {
+      const w = S.weather[S.date];
+      el.weather.replaceChildren();
+      if (!w) return el.weather.classList.add('d-none');
+      const info = DPJournal.weatherLabel(w.code);
+      const bits = [info.label];
+      if (w.max !== null && w.min !== null) bits.push(`${Math.round(w.min)}–${Math.round(w.max)}°C`);
+      if (w.rain !== null) bits.push(`降雨機率 ${Math.round(w.rain)}%`);
+      el.weather.appendChild(h('span', { class: 'weather-symbol', text: info.symbol, attrs: { 'aria-hidden': 'true' } }));
+      el.weather.appendChild(h('span', { text: bits.join('・') }));
+      el.weather.classList.remove('d-none');
+    }
+
+    // ---- 今日行程：旅行期間顯示「現在／下一站」----
+    function renderToday() {
+      const today = localToday();
+      const ph = DPJournal.phase(S.start, S.end, today);
+      el.today.replaceChildren();
+      if (ph.phase !== 'during') return el.today.classList.add('d-none');
+      el.today.classList.remove('d-none');
+
+      const stops = S.byDate[today] || [];
+      const st = DPJournal.nowStatus(stops, DPJournal.localMinutes());
+      el.today.appendChild(h('div', { class: 'today-title', text: `今天・第 ${ph.dayNo} 天` }));
+      const line = (t) => el.today.appendChild(h('div', { class: 'today-line', text: t }));
+      const inMin = (m) => (m < 60 ? `${m} 分鐘後` : fmtMinutes(m).replace(/ 分鐘$/, '') + (m % 60 ? ' 分鐘後' : '後'));
+
+      if (st.state === 'empty') line('今天還沒有安排行程。');
+      else if (st.state === 'untimed') line(`今天共 ${st.count} 個景點（沒有填寫開始時間，無法判斷現在在哪一站）。`);
+      else if (st.state === 'done') line('今天的行程都結束了，辛苦了。');
+      else {
+        if (st.current) line(`現在：${st.current.place_name}${st.until !== null && st.until !== undefined ? `（到 ${DPJournal.fmtMin(st.until)}）` : ''}`);
+        if (st.next) line(`下一站：${st.next.place_name}・${DPJournal.fmtMin(st.nextAt)} 開始（${inMin(st.minutesToNext)}）`);
+        else if (st.state === 'last') line('這是今天的最後一站。');
+        if (st.next) {
+          const prev = stops[stops.indexOf(st.next) - 1];
+          const nav = h('a', { class: 'btn btn-sm btn-dp mt-2', text: '導航到下一站', attrs: { href: DPMaps.legUrl(prev, st.next, opts.destination), target: '_blank', rel: 'noopener noreferrer' } });
+          el.today.appendChild(nav);
+        }
+      }
+      if (S.date !== today && S.dates.includes(today)) {
+        const jump = h('button', { class: 'btn btn-sm btn-dp-outline mt-2 ms-2', text: '看今天的行程', attrs: { type: 'button' } });
+        jump.addEventListener('click', () => selectDay(today));
+        el.today.appendChild(jump);
+      }
+    }
+    setInterval(() => { if (S.dates.length) renderToday(); }, 60000);
 
     function selectDay(date) {
       S.date = date;
@@ -105,6 +157,7 @@ const DPItinerary = (function () {
       history.replaceState(null, '', `${location.pathname}${location.search}#d=${date}`);
       renderTabs();
       renderDay();
+      renderToday();
     }
 
     function selectStop(id) {
@@ -136,6 +189,8 @@ const DPItinerary = (function () {
       const travel = sumKnown(stops, 'travel_duration');
       if (stay) parts.push(`停留合計 ${fmtMinutes(stay)}`);
       if (travel) parts.push(`移動合計 ${fmtMinutes(travel)}`);
+      const cats = DPJournal.categoryCounts(stops);
+      if (cats.length > 1) parts.push(cats.map((c) => `${c.label} ${c.count}`).join('、'));
       const flagged = stops.filter((s) => s.issues && s.issues.length).length;
       if (flagged) parts.push(`⚠ ${flagged} 個景點有時間提醒`);
       el.summary.textContent = stops.length ? `${parts.join('・')}（時間依試算表已填寫的數值加總）` : '';
@@ -148,7 +203,9 @@ const DPItinerary = (function () {
 
       const time = [stop.start_time, stop.end_time].filter(Boolean).join(' – ');
       if (time) card.appendChild(h('div', { class: 'tl-time', text: time }));
-      card.appendChild(h('div', { class: 'tl-name', text: stop.place_name }));
+      const cat = DPJournal.categoryOf(stop);
+      const nameRow = h('div', { class: 'tl-name-row' }, [h('span', { class: 'tl-name', text: stop.place_name }), h('span', { class: `stamp stamp-${cat.key}`, text: cat.label })]);
+      card.appendChild(nameRow);
 
       const metaParts = [];
       if (stop.transport_type || stop.travel_duration !== null) {
@@ -160,7 +217,8 @@ const DPItinerary = (function () {
       if (stop.stay_duration !== null) metaParts.push(`停留約 ${fmtMinutes(stop.stay_duration)}`);
       if (metaParts.length) card.appendChild(h('div', { class: 'tl-meta', text: metaParts.join('　・　') }));
       if (stop.address) card.appendChild(h('div', { class: 'tl-meta', text: stop.address }));
-      if (stop.description) card.appendChild(h('div', { class: 'tl-desc', text: stop.description }));
+      const desc = DPJournal.stripTags(stop.description);
+      if (desc) card.appendChild(h('div', { class: 'tl-desc', text: desc }));
       if (DPMaps.isApproximate(stop)) {
         card.appendChild(h('div', { class: 'tl-hint', text: '未填寫座標、地址或 Place ID，以名稱搜尋，位置可能不精確。' }));
       }
@@ -194,6 +252,7 @@ const DPItinerary = (function () {
       const stops = stopsOfDay();
       if (S.selectedId && !stops.some((s) => s.schedule_id === S.selectedId)) { S.selectedId = null; S.mapMode = defaultMode(); }
       renderSummary(stops);
+      renderWeather();
       el.timeline.replaceChildren();
       if (!stops.length) {
         el.timeline.appendChild(h('div', { class: 'dp-empty', text: '這一天還沒有行程。請在 Google Sheets 的 Schedule 工作表新增景點。' }));
@@ -263,7 +322,7 @@ const DPItinerary = (function () {
       updateMap();
     });
 
-    return { update };
+    return { update, setWeather };
   }
 
   return { create, helpers: { rangeDates, buildDays, groupByDate, pickDefaultDay, weekdayZh, fmtMinutes, sumKnown, issueText } };

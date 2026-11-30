@@ -4,6 +4,7 @@ const Membership = require('../models/Membership');
 const google = require('../services/googleDrive');
 const { loadTripData } = require('../services/tripData');
 const { safeMapUrl } = require('../utils/mapUrl');
+const { getWeather } = require('../services/weather');
 
 const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
 
@@ -96,4 +97,21 @@ async function getNotes(req, res, next) {
   }
 }
 
-module.exports = { getSchedule, getNotes };
+// GET /api/trips/:id/weather（所有有效成員）。只讀取，座標取自行程；沒有資料時回 available:false，不會編造預報。
+async function getTripWeather(req, res, next) {
+  try {
+    const ds = await DataSource.findOne({ tripId: req.trip._id });
+    let stops = [];
+    if (ds && ds.status !== 'pending' && ds.spreadsheetId) {
+      const result = await loadTripData(ds, {});
+      stops = (result.data && result.data.schedule) || [];
+    }
+    const w = await getWeather({ stops, destination: req.trip.destination, startDate: req.trip.startDate, endDate: req.trip.endDate });
+    // 不回傳座標，前端用不到
+    res.json({ ok: true, available: w.available, reason: w.reason, days: w.days || {} });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { getSchedule, getNotes, getTripWeather };

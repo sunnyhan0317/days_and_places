@@ -52,6 +52,8 @@ function renderTripCard(trip, opts = {}) {
 
   body.appendChild(h('div', { class: 'trip-meta', text: trip.destination }));
   body.appendChild(h('div', { class: 'trip-meta', text: `${formatDateRange(trip.startDate, trip.endDate)}（${tripDays(trip.startDate, trip.endDate)} 天）` }));
+  const ph = DPJournal.phase(trip.startDate, trip.endDate, DPJournal.localToday());
+  if (ph.phase !== 'unknown') body.appendChild(h('div', { class: `trip-phase trip-phase-${ph.phase}`, text: DPJournal.phaseText(ph) }));
   body.appendChild(h('div', { class: 'sheet-note', text: sheetStatusText(trip.sheetStatus) }));
 
   if (opts.onArchive) {

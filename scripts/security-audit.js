@@ -49,5 +49,12 @@ ck('.env.example 沒有真實密鑰（值皆為空或範例）', !/^(SESSION_SEC
 ck('Session Cookie 為 httpOnly / secure(prod) / sameSite', /httpOnly:\s*true/.test(read('server/config/session.js')) && /secure:\s*env\.isProd/.test(read('server/config/session.js')) && /sameSite/.test(read('server/config/session.js')));
 ck('啟用 helmet 與 originCheck', /helmet\(/.test(read('server/app.js')) && /originCheck/.test(read('server/app.js')));
 
+// 6. 旅行手帳功能（天氣）
+const wx = read('server/services/weather.js');
+ck('天氣路由需成員身分並有速率限制', /router\.get\('\/:id\/weather', loadMembership, weatherLimit/.test(tripsRoutes));
+ck('天氣只由後端呼叫，前端不直接連外部天氣服務', !read('client/js/trip.js').includes('open-meteo') && !read('client/js/itinerary.js').includes('open-meteo'));
+ck('天氣座標四捨五入後才送出', /Math.round\(n \* 100\) \/ 100/.test(wx));
+ck('天氣回應不含座標', !/latitude|longitude|lat:|lng:/.test(read('server/controllers/scheduleController.js').split('getTripWeather')[1] || ''));
+
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);

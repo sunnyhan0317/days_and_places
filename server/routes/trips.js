@@ -3,7 +3,9 @@ const { requireAuth } = require('../middleware/requireAuth');
 const { loadMembership, requireOwner } = require('../middleware/tripAccess');
 const { createTrip, listTrips, getTrip, archiveTrip, listArchived, restoreTrip, deleteTrip } = require('../controllers/tripController');
 const { getDataSource, createDataSource, linkDataSource, unlinkDataSource, upgradeDataSource } = require('../controllers/dataSourceController');
-const { getSchedule, getNotes } = require('../controllers/scheduleController');
+const { getSchedule, getNotes, getTripWeather } = require('../controllers/scheduleController');
+const { rateLimit } = require('../middleware/rateLimit');
+const weatherLimit = rateLimit({ name: 'weather', windowMs: 60 * 1000, max: 20 });
 const { listMembers, listMembersAdmin, changeRole, revokeMember, retryShare, syncPermissions, leaveTrip, transferOwnership, listActivity } = require('../controllers/memberController');
 const join = require('../controllers/joinController');
 
@@ -32,6 +34,7 @@ router.post('/:id/data-source/upgrade', loadMembership, requireOwner, upgradeDat
 // 讀取行程、備註與成員（所有有效成員，唯讀）
 router.get('/:id/schedule', loadMembership, getSchedule);
 router.get('/:id/notes', loadMembership, getNotes);
+router.get('/:id/weather', loadMembership, weatherLimit, getTripWeather);
 router.get('/:id/members', loadMembership, listMembers);
 
 // 多人協作（Phase 6，僅 Owner）：邀請連結、審核加入申請、成員管理、試算表權限對帳

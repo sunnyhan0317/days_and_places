@@ -122,3 +122,20 @@ textarea.form-control { border: 1px solid var(--dp-line); padding: .5rem .6rem; 
 .invite-code { font-family: "Shippori Mincho", "Noto Serif TC", serif; font-size: 1.6rem; letter-spacing: .3em; padding: .2rem 1rem .2rem 1.3rem; border: 1px solid var(--dp-ink); border-radius: var(--dp-radius); user-select: all; }
 .activity-row { display: flex; gap: 1rem; padding: .45rem 0; border-bottom: 1px dotted var(--dp-line); font-size: .9rem; flex-wrap: wrap; }
 .activity-time { color: var(--dp-muted); font-size: .8rem; min-width: 10.5rem; }
+
+/* 倒數：像手帳上的一枚日期章 */
+.trip-phase { display: inline-block; align-self: flex-start; font-family: "Shippori Mincho", "Noto Serif TC", serif; font-size: .9rem; letter-spacing: .1em; padding: 0 .6rem; line-height: 1.8; border: 1px solid currentColor; border-radius: 2px; transform: rotate(-1.5deg); }
+.trip-phase-before { color: var(--dp-indigo); }
+.trip-phase-during { color: var(--dp-seal); }
+.trip-phase-after { color: var(--dp-muted); border-style: dashed; }
+
+/* 景點分類章 */
+.stamp { display: inline-block; font-size: .7rem; letter-spacing: .12em; padding: 0 .45rem; line-height: 1.6; border: 1px solid currentColor; border-radius: 2px; white-space: nowrap; }
+.stamp-sight { color: var(--dp-indigo); }
+.stamp-food { color: var(--dp-seal); }
+.stamp-stay { color: #5d6d50; }
+.stamp-move { color: var(--dp-muted); }
+.stamp-shop { color: #9a7b3c; }
+.stamp-other { color: var(--dp-muted); border-style: dashed; }
+
+@media print { .no-print { display: none !important; } body { background: #fff; } .dp-card { border-color: #999; } }

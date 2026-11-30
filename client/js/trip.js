@@ -19,6 +19,19 @@
   $('trip-description').textContent = t.description || '（尚無旅行介紹）';
   $('owner-name').textContent = t.owner.name;
 
+  // 倒數／旅行中／回憶
+  const ph = DPJournal.phase(t.startDate, t.endDate, DPJournal.localToday());
+  if (ph.phase !== 'unknown') {
+    const el = $('trip-phase');
+    el.textContent = DPJournal.phaseText(ph);
+    el.className = `trip-phase trip-phase-${ph.phase}`;
+  }
+  if (ph.phase === 'after') {
+    const a = $('recap-link');
+    a.href = `/recap.html?id=${encodeURIComponent(t.id)}`;
+    a.classList.remove('d-none');
+  }
+
   const badge = $('role-badge');
   badge.textContent = roleLabel(t.role);
   badge.classList.add(`role-${t.role.toLowerCase()}`);
@@ -53,8 +66,20 @@
     $('schedule-box').replaceChildren();
     $('itinerary').classList.remove('d-none');
     itin.update(p.schedule, p.notes, p.tripInfo);
+    loadWeather();
   }
   function hideItinerary() { $('itinerary').classList.add('d-none'); }
+
+  // 天氣：預報只涵蓋未來約兩週，已結束或太遠的旅行不查。失敗就安靜地不顯示，不影響行程。
+  let weatherAsked = false;
+  async function loadWeather() {
+    if (weatherAsked || ph.phase === 'after') return;
+    const toStart = ph.phase === 'before' ? ph.daysToStart : 0;
+    if (toStart > 15) return;
+    weatherAsked = true;
+    const res = await apiFetch(`${tripUrl}/weather`);
+    if (res.ok && res.data.available) itin.setWeather(res.data.days);
+  }
 
   async function loadMembers() {
     const res = await apiFetch(`${tripUrl}/members`);
