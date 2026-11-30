@@ -45,6 +45,8 @@ function renderTripCard(trip, opts = {}) {
   const body = h('div', { class: 'p-3 d-flex flex-column gap-2 flex-grow-1' });
   body.appendChild(h('div', {}, [h('span', { class: `role-badge role-${trip.role.toLowerCase()}`, text: roleLabel(trip.role) })]));
 
+  const ph = DPJournal.phase(trip.startDate, trip.endDate, DPJournal.localToday());
+  if (ph.phase !== 'unknown') body.appendChild(h('div', { class: `trip-phase trip-phase-${ph.phase}`, text: DPJournal.phaseText(ph) }));
   const title = h('h3', { class: 'h5 mb-0' });
   const link = h('a', { class: 'trip-title', text: trip.title, attrs: { href: `/trip.html?id=${encodeURIComponent(trip.id)}` } });
   title.appendChild(link);
@@ -52,8 +54,6 @@ function renderTripCard(trip, opts = {}) {
 
   body.appendChild(h('div', { class: 'trip-meta', text: trip.destination }));
   body.appendChild(h('div', { class: 'trip-meta', text: `${formatDateRange(trip.startDate, trip.endDate)}（${tripDays(trip.startDate, trip.endDate)} 天）` }));
-  const ph = DPJournal.phase(trip.startDate, trip.endDate, DPJournal.localToday());
-  if (ph.phase !== 'unknown') body.appendChild(h('div', { class: `trip-phase trip-phase-${ph.phase}`, text: DPJournal.phaseText(ph) }));
   body.appendChild(h('div', { class: 'sheet-note', text: sheetStatusText(trip.sheetStatus) }));
 
   if (opts.onArchive) {
