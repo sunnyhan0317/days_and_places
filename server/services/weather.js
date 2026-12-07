@@ -22,11 +22,11 @@ const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round2 = (n) => Math.round(n * 100) / 100;
 
-async function getJson(fetchImpl, url) {
+async function getJson(fetchImpl, url, headers) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetchImpl(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const res = await fetchImpl(url, { signal: ctrl.signal, headers: { Accept: 'application/json', ...(headers || {}) } });
     if (!res.ok) {
       const err = new Error(`HTTP ${res.status}`);
       err.status = res.status;
@@ -121,6 +121,51 @@ async function getWeather({ stops, destination, startDate, endDate }, { fetchImp
 
 // 使用者目前位置的天氣（首頁／導覽列用）。座標由瀏覽器定位取得，這裡先四捨五入到約 1 公里再送出，
 // 回應也不含座標。快取 15 分鐘。回傳 { available, reason?, current, days: [{date, code, max, min, rain}] }
+
+// ---- 備援：挪威氣象局 MET Norway（免費、不需金鑰；要求 User-Agent 帶聯絡資訊，資料需標示出處 CC BY 4.0） ----
+const MET_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
+const metUserAgent = () => `DaysAndPlaces/1.0 ${process.env.WEATHER_CONTACT || 'https://github.com/'}`;
+function metCode(symbol) {
+  const base = String(symbol || '').replace(/_(day|night|polartwilight)$/, '');
+  if (!base) return null;
+  if (base.includes('thunder')) return 95;
+  if (base.includes('snow')) return base.startsWith('light') ? 71 : base.startsWith('heavy') ? 75 : 73;
+  if (base.includes('sleet')) return 67;
+  if (base.includes('rainshowers')) return base.startsWith('heavy') ? 82 : 80;
+  if (base.includes('rain')) return base.startsWith('heavy') ? 65 : base.startsWith('light') ? 61 : 63;
+  if (base === 'fog') return 45;
+  if (base === 'clearsky') return 0;
+  if (base === 'fair') return 1;
+  if (base === 'partlycloudy') return 2;
+  if (base === 'cloudy') return 3;
+  return null;
+}
+// 回傳與 Open-Meteo 相同的結構；資料不完整就回 null（不編造）
+async function getMetCurrent(la, ln, fetchImpl) {
+  const data = await getJson(fetchImpl, `${MET_URL}?lat=${la}&lon=${ln}`, { 'User-Agent': metUserAgent() });
+  const ts = data && data.properties && Array.isArray(data.properties.timeseries) ? data.properties.timeseries : [];
+  const first = ts[0];
+  const temp = first && num(first.data && first.data.instant && first.data.instant.details && first.data.instant.details.air_temperature);
+  const sym = first && first.data && ((first.data.next_1_hours || first.data.next_6_hours || {}).summary || {}).symbol_code;
+  const code = metCode(sym);
+  if (temp === null || temp === undefined || code === null) return null;
+  const shift = Math.round(ln / 15) * 3600000; // 以經度估算當地時間，用來分日
+  const byDay = {};
+  ts.slice(0, 72).forEach((e) => {
+    const t = num(e.data && e.data.instant && e.data.instant.details && e.data.instant.details.air_temperature);
+    const ms = Date.parse(e.time);
+    if (t === null || !Number.isFinite(ms)) return;
+    const date = ymd(ms + shift);
+    const hour = new Date(ms + shift).getUTCHours();
+    const d = byDay[date] || (byDay[date] = { min: t, max: t, code: null, best: 99 });
+    d.min = Math.min(d.min, t); d.max = Math.max(d.max, t);
+    const c = metCode(((e.data.next_6_hours || e.data.next_1_hours || {}).summary || {}).symbol_code);
+    if (c !== null && Math.abs(hour - 12) < d.best) { d.code = c; d.best = Math.abs(hour - 12); }
+  });
+  const days = Object.keys(byDay).sort().slice(0, 3).map((date) => ({ date, code: byDay[date].code === null ? code : byDay[date].code, max: byDay[date].max, min: byDay[date].min, rain: null }));
+  return { available: true, provider: 'met', current: { code, temp, feels: null, isDay: !/_night$/.test(String(sym)) }, days };
+}
+
 const HERE_TTL_MS = 30 * 60 * 1000;     // 新鮮資料：30 分鐘內直接用快取
 const HERE_STALE_MS = 6 * 60 * 60 * 1000; // 外部服務失敗時，最多沿用 6 小時內的舊資料（並標示 stale）
 const COOLDOWN_DEFAULT_MS = 5 * 60 * 1000;
@@ -141,7 +186,26 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
     if (g && now - g.at < HERE_STALE_MS) return { ...g.value, stale: true };
     return { available: false, reason: 'UPSTREAM', detail };
   };
-  if (now < cooldownUntil) return fallback('天氣服務請求過多（429），稍後會自動恢復');
+  const finish = (value) => {
+    cacheSet(key, value, now);
+    lastGood.set(key, { at: now, value });
+    if (lastGood.size > 500) lastGood.clear();
+    return value;
+  };
+  // Open-Meteo 暫時不能用（被限流或失敗）時，改用 MET Norway；兩邊都失敗才沿用舊資料或回報錯誤
+  const viaMet = async (why) => {
+    try {
+      const m = await getMetCurrent(la, ln, fetchImpl);
+      if (m) return finish(m);
+      return fallback(`${why}；備援服務資料不完整`);
+    } catch (e) {
+      const detail = errDetail(e);
+      console.error('[weather] 備援天氣服務失敗：', detail);
+      return fallback(`${why}；備援服務：${detail}`);
+    }
+  };
+  const limited = '天氣服務請求過多（429）';
+  if (now < cooldownUntil) return viaMet(limited);
 
   const url = `${FORECAST_URL}?latitude=${la}&longitude=${ln}`
     + '&current=temperature_2m,apparent_temperature,weather_code,is_day'
@@ -152,12 +216,12 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
     const detail = errDetail(e);
     if (e && e.status === 429) cooldownUntil = now + Math.min((e.retryAfter || 0) * 1000 || COOLDOWN_DEFAULT_MS, 60 * 60 * 1000);
     console.error('[weather] 目前位置天氣查詢失敗：', detail);
-    return fallback(e && e.status === 429 ? '天氣服務請求過多（429），稍後會自動恢復' : detail);
+    return viaMet(e && e.status === 429 ? limited : detail);
   }
   const c = data && data.current;
   const code = c ? num(c.weather_code) : null;
   const temp = c ? num(c.temperature_2m) : null;
-  if (code === null || temp === null) return { available: false, reason: 'UPSTREAM', detail: '天氣服務回傳的資料不完整' };
+  if (code === null || temp === null) return viaMet('天氣服務回傳的資料不完整');
 
   const d = (data && data.daily) || {};
   const days = (Array.isArray(d.time) ? d.time : []).map((date, i) => ({
@@ -173,10 +237,7 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
     current: { code, temp, feels: num(c.apparent_temperature), isDay: c.is_day === 0 ? false : true },
     days,
   };
-  cacheSet(key, value, now);
-  lastGood.set(key, { at: now, value });
-  if (lastGood.size > 500) lastGood.clear();
-  return value;
+  return finish(value);
 }
 
 function resetHereState() { cooldownUntil = 0; lastGood.clear(); }

@@ -128,6 +128,7 @@
           });
           box.append(row);
         }
+        if (data.provider === 'met') box.append(el('div', 'dp-wx-privacy', '天氣資料：挪威氣象局 MET Norway（備援來源）'));
         if (status === 'ok' && state.wx.refreshing) box.append(el('div', 'dp-wx-note', '更新中…'));
         return;
       }

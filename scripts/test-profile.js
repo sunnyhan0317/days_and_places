@@ -79,11 +79,26 @@ const call = async (user, body) => { const res = fakeRes(); await updateMe({ use
   // 429：先沿用舊資料並暫停呼叫；沒有舊資料才回 UPSTREAM 並說明原因
   resetHereState();
   let n429 = 0;
-  const f429 = async () => { n429++; return { ok: false, status: 429, headers: { get: () => '120' } }; };
+  const f429 = async (url) => { if (String(url).includes('open-meteo')) n429++; return { ok: false, status: 429, headers: { get: () => '120' } }; };
   let r429 = await getCurrentWeather({ lat: 40, lng: 40 }, { fetchImpl: f429, now: NOW });
   ck('目前天氣：429 且沒有舊資料 → UPSTREAM 並說明請求過多', r429.available === false && r429.reason === 'UPSTREAM' && /429/.test(r429.detail));
   await getCurrentWeather({ lat: 41, lng: 41 }, { fetchImpl: f429, now: NOW + 1000 });
   ck('目前天氣：被限流後暫停呼叫外部服務', n429 === 1);
+  // 備援：Open-Meteo 被限流時改用 MET Norway
+  resetHereState();
+  const metBody = { properties: { timeseries: [
+    { time: '2026-12-07T06:00:00Z', data: { instant: { details: { air_temperature: 17.3 } }, next_1_hours: { summary: { symbol_code: 'lightrainshowers_day' } } } },
+    { time: '2026-12-07T12:00:00Z', data: { instant: { details: { air_temperature: 21.0 } }, next_6_hours: { summary: { symbol_code: 'cloudy' } } } },
+    { time: '2026-12-08T06:00:00Z', data: { instant: { details: { air_temperature: 15.0 } }, next_6_hours: { summary: { symbol_code: 'clearsky_day' } } } },
+  ] } };
+  const metUrls = [];
+  const viaMetFetch = async (url) => { metUrls.push(String(url)); return String(url).includes('met.no') ? { ok: true, json: async () => metBody } : { ok: false, status: 429, headers: { get: () => null } }; };
+  const mw = await getCurrentWeather({ lat: 35.01, lng: 135.76 }, { fetchImpl: viaMetFetch, now: NOW });
+  ck('備援：Open-Meteo 被限流 → 改用 MET Norway，仍有目前溫度', mw.available && mw.provider === 'met' && mw.current.temp === 17.3 && mw.current.code === 80 && mw.days.length >= 1);
+  ck('備援：回應不含座標', !/latitude|longitude|"lat"|"lng"/.test(JSON.stringify(mw)));
+  ck('備援：只送約略座標給 MET Norway', metUrls.some((u) => u.includes('met.no') && u.includes('lat=35&lon=135.8')));
+  const bad = await getCurrentWeather({ lat: 10, lng: 10 }, { fetchImpl: async (u) => (String(u).includes('met.no') ? { ok: true, json: async () => ({ properties: { timeseries: [] } }) } : { ok: false, status: 429, headers: { get: () => null } }), now: NOW });
+  ck('備援：備援資料不完整 → 回報失敗，不編造', bad.available === false && bad.reason === 'UPSTREAM');
   resetHereState();
   await getCurrentWeather({ lat: 42, lng: 42 }, { fetchImpl: okFetch, now: NOW });
   const stale = await getCurrentWeather({ lat: 42, lng: 42 }, { fetchImpl: f429, now: NOW + 40 * 60 * 1000 });
