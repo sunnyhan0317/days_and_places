@@ -6,52 +6,11 @@ const DataSource = require('../models/DataSource');
 const JoinRequest = require('../models/JoinRequest');
 const google = require('../services/googleDrive');
 const sheetAccess = require('../services/sheetAccess');
-const { dropCache } = require('../services/tripData');
+const { dropCache, loadTripData } = require('../services/tripData');
+const { callAppsScript, AppsScriptError } = require('../services/appsScript');
+const { validateTripBasics, validateTripInput } = require('../utils/tripValidation');
 
 const MAX_OWNED_TRIPS = 20;
-const MAX_TRIP_DAYS = 366;
-
-function isRealDate(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
-
-function validateTripInput(body) {
-  const str = (v) => (typeof v === 'string' ? v.trim() : '');
-  const value = {
-    title: str(body.title),
-    destination: str(body.destination),
-    startDate: str(body.startDate),
-    endDate: str(body.endDate),
-    description: str(body.description),
-    coverUrl: str(body.coverUrl),
-    sheetMode: str(body.sheetMode),
-  };
-  const errors = {};
-
-  if (!value.title || value.title.length > 80) errors.title = '請填寫旅行名稱（80 字以內）';
-  if (!value.destination || value.destination.length > 80) errors.destination = '請填寫目的地（80 字以內）';
-  if (value.description.length > 1000) errors.description = '旅行介紹最多 1000 字';
-
-  if (!isRealDate(value.startDate)) errors.startDate = '請選擇有效的開始日期';
-  if (!isRealDate(value.endDate)) errors.endDate = '請選擇有效的結束日期';
-  if (!errors.startDate && !errors.endDate) {
-    const days = (Date.parse(`${value.endDate}T00:00:00Z`) - Date.parse(`${value.startDate}T00:00:00Z`)) / 86400000 + 1;
-    if (days < 1) errors.endDate = '結束日期不可早於開始日期';
-    else if (days > MAX_TRIP_DAYS) errors.endDate = `旅行天數不可超過 ${MAX_TRIP_DAYS} 天`;
-  }
-
-  if (value.coverUrl) {
-    let ok = false;
-    try { ok = new URL(value.coverUrl).protocol === 'https:' && value.coverUrl.length <= 500; } catch (e) { /* 無效網址 */ }
-    if (!ok) errors.coverUrl = '封面圖片請使用 https 開頭的網址';
-  }
-
-  if (!['new', 'existing'].includes(value.sheetMode)) errors.sheetMode = '請選擇 Google Sheets 的方式';
-
-  return { value, errors };
-}
 
 // sheetStatus：not_connected / pending / active / not_found / schema_invalid / unreachable
 function serializeTrip(trip, role, sheetStatus = 'not_connected') {
@@ -260,4 +219,69 @@ async function deleteTrip(req, res, next) {
   }
 }
 
-module.exports = { createTrip, listTrips, getTrip, archiveTrip, listArchived, restoreTrip, deleteTrip };
+// PATCH /api/trips/:id（僅 Owner）：修改旅行基本資訊（名稱、目的地、日期、介紹、封面）。
+// 這是「旅行資訊」，不是行程內容；行程（景點、時間）仍然只能在 Google Sheets 修改。
+// 已連結試算表時，先寫入試算表的「旅行資訊」，成功後才更新網站，兩邊不會不一致；
+// 試算表寫入失敗就整個不更新，並告訴 Owner 原因。
+const SHEET_FIELDS = ['title', 'destination', 'startDate', 'endDate', 'description'];
+
+function sheetWriteFailure(err) {
+  const code = err instanceof AppsScriptError ? err.code : 'UNKNOWN';
+  const map = {
+    BAD_ACTION: ['SCRIPT_OUTDATED', 'Apps Script 還沒有更新到最新版本，所以暫時無法修改。請依 docs/DEPLOY.md 重新部署 Apps Script。'],
+    NOT_CONFIGURED: ['NOT_CONFIGURED', '尚未完成 Apps Script 設定，暫時無法修改。'],
+    SPREADSHEET_NOT_FOUND: ['SHEET_UNREACHABLE', '無法存取這份試算表（可能已被刪除，或已移除平台帳號的存取權），所以暫時無法修改。'],
+    SCHEMA_INVALID: ['SHEET_INVALID', '試算表格式不正確，所以暫時無法修改。請先修正試算表。'],
+    TRIP_MISMATCH: ['SHEET_INVALID', '試算表與這個旅行不相符，所以暫時無法修改。'],
+  };
+  const [reason, message] = map[code] || ['SHEET_UNREACHABLE', '暫時無法寫入 Google Sheets，請稍後再試。'];
+  return { reason, message: `${message}旅行資訊沒有被更改。` };
+}
+
+async function updateTrip(req, res, next) {
+  try {
+    const trip = req.trip;
+    const { value, errors } = validateTripBasics(req.body || {});
+    if (Object.keys(errors).length) return res.status(400).json({ ok: false, code: 'VALIDATION', errors });
+
+    const fields = [...SHEET_FIELDS, 'coverUrl'];
+    const changed = fields.filter((f) => (value[f] || '') !== (trip[f] || ''));
+    const ds = await DataSource.findOne({ tripId: trip._id });
+    const sheetStatus = ds ? ds.status : 'not_connected';
+    if (!changed.length) return res.json({ ok: true, unchanged: true, trip: serializeTrip(trip, req.membership.role, sheetStatus), outOfRange: 0 });
+
+    const sheetChanged = changed.some((f) => SHEET_FIELDS.includes(f));
+    const connected = ds && ds.status !== 'pending' && ds.spreadsheetId;
+    if (sheetChanged && connected) {
+      try {
+        await callAppsScript('updateTripInfo', ds.spreadsheetId, {
+          tripId: trip.id, tripName: value.title, destination: value.destination,
+          startDate: value.startDate, endDate: value.endDate, description: value.description,
+        });
+      } catch (err) {
+        const f = sheetWriteFailure(err);
+        console.error('[trip] 寫入試算表旅行資訊失敗：', err.code, err.message);
+        return res.status(502).json({ ok: false, code: f.reason, message: f.message });
+      }
+    }
+
+    changed.forEach((f) => { trip[f] = value[f]; });
+    await trip.save();
+    dropCache(trip._id);
+    await ActivityLog.create({ tripId: trip._id, actorId: req.user._id, action: 'trip.update', meta: { fields: changed, sheetSynced: !!(sheetChanged && connected) } });
+
+    // 日期改了：告訴 Owner 有幾個景點落在新的日期範圍外（不會刪除，仍可在「範圍外」分頁看到）
+    let outOfRange = 0;
+    if (connected && changed.some((f) => f === 'startDate' || f === 'endDate')) {
+      try {
+        const r = await loadTripData(ds, { force: true });
+        outOfRange = ((r.data && r.data.schedule) || []).filter((s) => s.date < trip.startDate || s.date > trip.endDate).length;
+      } catch (e) { /* 只是提示用，失敗就略過 */ }
+    }
+    return res.json({ ok: true, trip: serializeTrip(trip, req.membership.role, sheetStatus), outOfRange, sheetSynced: !!(sheetChanged && connected) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { createTrip, listTrips, getTrip, updateTrip, archiveTrip, listArchived, restoreTrip, deleteTrip };

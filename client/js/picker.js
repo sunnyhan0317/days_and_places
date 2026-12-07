@@ -59,8 +59,7 @@ const DPPicker = (function () {
   const fail = (code, message) => Object.assign(new Error(message || code), { code });
 
   function openPicker(token, resolve) {
-    // 不在這裡過濾擁有者：讓使用者能看到所有試算表，若選到非自己擁有的，伺服器會明確說明原因
-    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS);
+    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setOwnedByMe(true);
     new google.picker.PickerBuilder()
       .addView(view)
       .setOAuthToken(token)

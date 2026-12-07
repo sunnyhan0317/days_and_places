@@ -57,6 +57,7 @@ if (env.isProd) {
   });
   if (bad.length) {
     console.error(`[env] 正式環境的 ${bad.map(([k]) => k).join('、')} 必須是 https 的正式網址（不可為 localhost）`);
+    console.error('[env] 目前 NODE_ENV=production。若你是在本機執行，請把 NODE_ENV 改成 development（檢查 .env，以及 PowerShell 是否設過 $env:NODE_ENV）。');
     process.exit(1);
   }
 }

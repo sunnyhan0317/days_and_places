@@ -17,8 +17,11 @@
   $('recap-state').textContent = ph.phase === 'after' ? '旅行回顧' : '旅行回顧（旅行還沒結束，目前是預覽）';
   $('content').classList.remove('d-none');
 
-  const [schedRes, memRes] = await Promise.all([apiFetch(`${base}/schedule`), apiFetch(`${base}/members`)]);
+  const [schedRes, memRes, travelRes] = await Promise.all([apiFetch(`${base}/schedule`), apiFetch(`${base}/members`), apiFetch(`${base}/travel`)]);
   const schedule = schedRes.ok && schedRes.data.ok ? schedRes.data.schedule : [];
+  // 移動時間由 Google 地圖估算，查得到才加總；查不到就不顯示這一項
+  const legs = travelRes.ok && travelRes.data && travelRes.data.available ? travelRes.data.legs : {};
+  schedule.forEach((s) => { if (typeof legs[s.schedule_id] === 'number') s.travel_minutes = legs[s.schedule_id]; });
   if (!schedule.length) return $('recap-empty').classList.remove('d-none');
 
   const r = DPJournal.recap(schedule);
@@ -37,7 +40,7 @@
   const members = memRes.ok && memRes.data.ok ? memRes.data.members.length : 0;
   if (members > 1) stats.appendChild(stat(String(members), '位旅伴'));
   if (r.stayMinutes) stats.appendChild(stat(mins(r.stayMinutes), '停留合計'));
-  if (r.travelMinutes) stats.appendChild(stat(mins(r.travelMinutes), '移動合計'));
+  if (r.travelMinutes) stats.appendChild(stat(`約 ${mins(r.travelMinutes)}`, '移動合計（Google 地圖估算）'));
 
   const lines = $('recap-lines');
   const line = (t2) => lines.appendChild(h('div', { class: 'recap-line', text: t2 }));

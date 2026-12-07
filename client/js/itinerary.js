@@ -59,7 +59,7 @@ const DPItinerary = (function () {
     return stops.reduce((acc, s) => (typeof s[field] === 'number' ? acc + s[field] : acc), 0);
   }
 
-  // 時間提醒（只依試算表已填寫的資料計算，由 Apps Script 偵測）
+  // 時間提醒（只依已填寫的資料與 Google 地圖估算的移動時間計算，不推測）
   function issueText(i) {
     if (i.type === 'overlap') return `時間與「${i.with_name}」重疊`;
     if (i.type === 'duplicate') return `與「${i.with_name}」疑似重複`;
@@ -77,15 +77,14 @@ const DPItinerary = (function () {
       linkNote: $('map-link-note'), mapNote: $('map-note'), panel: $('map-panel'),
       today: $('today-panel'), weather: $('day-weather'),
     };
-    const S = { schedule: [], notes: [], dates: [], dayNo: {}, byDate: {}, date: null, selectedId: null, mapMode: 'day', start: opts.startDate, end: opts.endDate, weather: {} };
+    const S = { schedule: [], notes: [], dates: [], dayNo: {}, byDate: {}, date: null, selectedId: null, mapMode: 'day', start: opts.startDate, end: opts.endDate, weather: {}, travel: {} };
     const stopsOfDay = () => S.byDate[S.date] || [];
     const defaultMode = () => (stopsOfDay().length >= 2 ? 'day' : 'stop');
 
-    function update(schedule, notes, tripInfo) {
+    function update(schedule, notes) {
       S.schedule = schedule;
       S.notes = notes;
-      // 旅行日期以試算表為準（Google Sheets 是正式資料來源）
-      if (tripInfo && tripInfo.start_date && tripInfo.end_date) { S.start = tripInfo.start_date; S.end = tripInfo.end_date; }
+      // 旅行日期由呼叫端提供（網站已先和試算表的「旅行資訊」同步）
       const built = buildDays(S.start, S.end, schedule);
       S.dates = built.dates;
       S.dayNo = built.dayNo;
@@ -98,6 +97,26 @@ const DPItinerary = (function () {
       renderTabs();
       renderDay();
       renderToday();
+    }
+
+    // 旅行名稱以外的基本資訊被修改（網頁編輯，或試算表改了而網站同步）時，更新日期範圍與目的地
+    function setTrip(t) {
+      opts.destination = t.destination;
+      S.start = t.startDate;
+      S.end = t.endDate;
+      if (S.schedule.length) update(S.schedule, S.notes);
+    }
+
+    // ---- 移動時間：向 Google 地圖估算，只在查得到時顯示 ----
+    function setTravel(legs) { S.travel = legs || {}; if (S.dates.length) renderDay(); }
+    // 時間提醒 = 試算表偵測到的問題 + 用 Google 地圖移動時間算出的「移動時間不夠」
+    function issuesOf(stop, prev) {
+      const list = (stop.issues || []).slice();
+      if (prev) {
+        const t = DPJournal.tightIssue(prev, stop, S.travel[stop.schedule_id]);
+        if (t) list.push(t);
+      }
+      return list;
     }
 
     // ---- 天氣（預報只涵蓋未來約兩週，沒有資料的日期不顯示）----
@@ -186,14 +205,15 @@ const DPItinerary = (function () {
     function renderSummary(stops) {
       const parts = [`${stops.length} 個景點`];
       const stay = sumKnown(stops, 'stay_duration');
-      const travel = sumKnown(stops, 'travel_duration');
+      const travel = stops.reduce((a, s) => (typeof S.travel[s.schedule_id] === 'number' ? a + S.travel[s.schedule_id] : a), 0);
       if (stay) parts.push(`停留合計 ${fmtMinutes(stay)}`);
-      if (travel) parts.push(`移動合計 ${fmtMinutes(travel)}`);
+      if (travel) parts.push(`移動合計約 ${fmtMinutes(travel)}`);
       const cats = DPJournal.categoryCounts(stops);
       if (cats.length > 1) parts.push(cats.map((c) => `${c.label} ${c.count}`).join('、'));
-      const flagged = stops.filter((s) => s.issues && s.issues.length).length;
+      const flagged = stops.filter((s, i) => issuesOf(s, stops[i - 1]).length).length;
       if (flagged) parts.push(`⚠ ${flagged} 個景點有時間提醒`);
-      el.summary.textContent = stops.length ? `${parts.join('・')}（時間依試算表已填寫的數值加總）` : '';
+      const note = travel ? '（停留時間依試算表加總；移動時間是 Google 地圖的估算）' : (stay ? '（停留時間依試算表已填寫的數值加總）' : '');
+      el.summary.textContent = stops.length ? `${parts.join('・')}${note}` : '';
     }
 
     function buildItem(stop, prev) {
@@ -208,10 +228,11 @@ const DPItinerary = (function () {
       card.appendChild(nameRow);
 
       const metaParts = [];
-      if (stop.transport_type || stop.travel_duration !== null) {
+      const travelMin = S.travel[stop.schedule_id];
+      if (stop.transport_type || typeof travelMin === 'number') {
         const bits = [];
         if (stop.transport_type) bits.push(DPMaps.modeLabel(stop.transport_type));
-        if (stop.travel_duration !== null) bits.push(`約 ${fmtMinutes(stop.travel_duration)}`);
+        if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（Google 地圖估算）`);
         metaParts.push(`前往此地：${bits.join(' ')}`);
       }
       if (stop.stay_duration !== null) metaParts.push(`停留約 ${fmtMinutes(stop.stay_duration)}`);
@@ -223,7 +244,7 @@ const DPItinerary = (function () {
         card.appendChild(h('div', { class: 'tl-hint', text: '未填寫座標、地址或 Place ID，以名稱搜尋，位置可能不精確。' }));
       }
 
-      (stop.issues || []).forEach((i) => card.appendChild(h('div', { class: 'tl-issue', text: `⚠ ${issueText(i)}` })));
+      issuesOf(stop, prev).forEach((i) => card.appendChild(h('div', { class: 'tl-issue', text: `⚠ ${issueText(i)}` })));
 
       S.notes.filter((n) => n.schedule_id === stop.schedule_id).forEach((n) => {
         card.appendChild(h('div', { class: 'sheet-note mt-2', text: `${n.author ? n.author + '：' : '備註：'}${n.content}` }));
@@ -255,7 +276,7 @@ const DPItinerary = (function () {
       renderWeather();
       el.timeline.replaceChildren();
       if (!stops.length) {
-        el.timeline.appendChild(h('div', { class: 'dp-empty', text: '這一天還沒有行程。請在 Google Sheets 的 Schedule 工作表新增景點。' }));
+        el.timeline.appendChild(h('div', { class: 'dp-empty', text: '這一天還沒有行程。請在 Google Sheets 的「行程」工作表新增景點。' }));
       } else {
         const ul = h('ul', { class: 'tl' });
         stops.forEach((s, i) => ul.appendChild(buildItem(s, stops[i - 1])));
@@ -322,7 +343,7 @@ const DPItinerary = (function () {
       updateMap();
     });
 
-    return { update, setWeather };
+    return { update, setWeather, setTravel, setTrip };
   }
 
   return { create, helpers: { rangeDates, buildDays, groupByDate, pickDefaultDay, weekdayZh, fmtMinutes, sumKnown, issueText } };

@@ -29,7 +29,8 @@ function classify(err) {
       return { status: 'not_found', detail: '' };
     case 'SCHEMA_INVALID': {
       const d = err.details || {};
-      const names = [...(d.missing || []), ...((d.conflicts || []).map((c) => c.sheet))];
+      const TITLE = { TripInfo: '旅行資訊', Schedule: '行程', Notes: '備註', Settings: '系統設定' };
+      const names = [...(d.missing || []), ...((d.conflicts || []).map((c) => c.sheet))].map((n) => TITLE[n] || n);
       return { status: 'schema_invalid', detail: names.length ? `缺少或格式不符：${names.join('、')}` : '' };
     }
     case 'TRIP_MISMATCH':
@@ -53,6 +54,7 @@ async function saveStatus(ds, status, detail, version, features) {
     if (features) {
       const blocked = ds.features && ds.features.mapUrl === null && !features.mapUrl; // 被佔用的欄位維持 null，避免一直提示升級
       set['features.mapUrl'] = blocked ? null : !!features.mapUrl;
+      if (typeof features.chinese === 'boolean') set['features.chinese'] = features.chinese;
     }
   }
   await DataSource.updateOne({ _id: ds._id }, { $set: set });

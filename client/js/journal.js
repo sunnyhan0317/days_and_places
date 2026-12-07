@@ -93,6 +93,26 @@ const DPJournal = (function () {
     return { state: 'done' };
   }
 
+  // ---------- 移動時間不夠的提醒（用 Google 地圖估算的時間，不是使用者填的）----------
+  // 上一站的結束時間 = 結束時間，或「開始＋停留」；兩者都沒有就不判斷。有重疊的情況由試算表端另外提醒，這裡不重複。
+  function endMinutes(s) {
+    const st = toMin(s.start_time);
+    if (st === null) return null;
+    const e = toMin(s.end_time);
+    if (e !== null && e > st) return e;
+    if (typeof s.stay_duration === 'number' && s.stay_duration > 0) return st + s.stay_duration;
+    return null;
+  }
+  function tightIssue(prev, cur, travelMinutes) {
+    if (!prev || typeof travelMinutes !== 'number' || travelMinutes <= 0) return null;
+    const prevEnd = endMinutes(prev);
+    const curStart = toMin(cur.start_time);
+    if (prevEnd === null || curStart === null) return null;
+    const gap = curStart - prevEnd;
+    if (gap < 0 || gap >= travelMinutes) return null; // 重疊（gap<0）不在這裡處理；時間足夠就不提醒
+    return { type: 'tight', from_name: prev.place_name, needed: travelMinutes, gap };
+  }
+
   // ---------- 3. 旅行回顧 ----------
   const sum = (stops, f) => stops.reduce((a, s) => (typeof s[f] === 'number' ? a + s[f] : a), 0);
   function recap(schedule) {
@@ -112,7 +132,7 @@ const DPJournal = (function () {
       stops: schedule.length,
       activeDays: dates.length,
       stayMinutes: sum(schedule, 'stay_duration'),
-      travelMinutes: sum(schedule, 'travel_duration'),
+      travelMinutes: sum(schedule, 'travel_minutes'), // 由網站向 Google 地圖估算後放進來（不是使用者填的）
       busiest: busiest && busiest.count > 1 ? busiest : null,
       earliest: starts.length ? fmtMin(Math.min(...starts)) : null,
       latest: ends.length ? fmtMin(Math.max(...ends)) : null,
@@ -138,6 +158,6 @@ const DPJournal = (function () {
     return { label: '天氣不明', symbol: '·' };
   }
 
-  return { localToday, localMinutes, phase, phaseText, categoryOf, stripTags, categoryCounts, nowStatus, recap, weatherLabel, fmtMin };
+  return { localToday, localMinutes, phase, phaseText, categoryOf, stripTags, categoryCounts, nowStatus, recap, weatherLabel, fmtMin, endMinutes, tightIssue };
 })();
 if (typeof module !== 'undefined') module.exports = DPJournal;

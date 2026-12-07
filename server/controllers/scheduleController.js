@@ -5,8 +5,12 @@ const google = require('../services/googleDrive');
 const { loadTripData } = require('../services/tripData');
 const { safeMapUrl } = require('../utils/mapUrl');
 const { getWeather } = require('../services/weather');
+const { getTravelTimes } = require('../services/travel');
+const { syncTripFromSheet } = require('../services/tripSync');
 
 const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
+
+const tripBasics = (t) => ({ title: t.title, destination: t.destination, startDate: t.startDate, endDate: t.endDate, description: t.description || '' });
 
 // 組出依角色過濾後的資料。網站只讀取，沒有任何寫入行程的 API。
 async function buildPayload(req) {
@@ -42,6 +46,11 @@ async function buildPayload(req) {
 
   if (!result.data) return { source, tripInfo: null, schedule: [], notes: [], warnings: [] };
 
+  // 試算表的「旅行資訊」是正式來源：有變更就同步回網站（讀不到最新資料時不同步，避免用舊資料覆蓋）
+  if (!result.stale) {
+    try { await syncTripFromSheet(trip, result.data.tripInfo); } catch (e) { console.error('[sync] 旅行資訊同步失敗：', e.message); }
+  }
+
   const schedule = result.data.schedule.map((s) => {
     const item = { ...s };
     item.map_url = safeMapUrl(item.map_url); // 使用者輸入的連結，只放行 Google Maps 的 https 網址
@@ -70,6 +79,7 @@ async function buildPayload(req) {
 
   return {
     source,
+    trip: tripBasics(trip),
     tripInfo: result.data.tripInfo,
     schedule,
     notes,
@@ -105,6 +115,7 @@ async function getTripWeather(req, res, next) {
     if (ds && ds.status !== 'pending' && ds.spreadsheetId) {
       const result = await loadTripData(ds, {});
       stops = (result.data && result.data.schedule) || [];
+      if (result.data && !result.stale) await syncTripFromSheet(req.trip, result.data.tripInfo).catch(() => {});
     }
     const w = await getWeather({ stops, destination: req.trip.destination, startDate: req.trip.startDate, endDate: req.trip.endDate });
     // 不回傳座標，前端用不到
@@ -114,4 +125,19 @@ async function getTripWeather(req, res, next) {
   }
 }
 
-module.exports = { getSchedule, getNotes, getTripWeather };
+// GET /api/trips/:id/travel（所有有效成員）：相鄰景點之間的移動時間（向 Google 地圖估算）。
+// 查不到就回 available:false 或不含該段，前端不顯示；絕不編造數字。回應不含座標。
+async function getTripTravel(req, res, next) {
+  try {
+    const ds = await DataSource.findOne({ tripId: req.trip._id });
+    if (!ds || ds.status === 'pending' || !ds.spreadsheetId) return res.json({ ok: true, available: false, reason: 'NO_DATA', legs: {} });
+    const result = await loadTripData(ds, {});
+    if (!result.data) return res.json({ ok: true, available: false, reason: 'NO_DATA', legs: {} });
+    const t = await getTravelTimes({ spreadsheetId: ds.spreadsheetId, tripId: String(req.trip._id), schedule: result.data.schedule });
+    return res.json({ ok: true, available: t.available, reason: t.reason, legs: t.legs, partial: t.partial });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { getSchedule, getNotes, getTripWeather, getTripTravel };

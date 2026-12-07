@@ -9,39 +9,52 @@
   if (status === 401) return location.replace('/login.html');
   if (status !== 200 || !data.ok) return notFound();
 
-  const t = data.trip;
+  let t = data.trip; // 旅行基本資訊：網頁編輯或試算表修改後會更新
   const isOwner = t.role === 'Owner';
   if (isOwner) { const a = document.getElementById('members-admin-link'); if (a) { a.href = `/members.html?id=${encodeURIComponent(t.id)}`; a.classList.remove('d-none'); } }
-  document.title = `${t.title} | Days & Places`;
-  $('trip-title').textContent = t.title;
-  $('trip-destination').textContent = t.destination;
-  $('trip-dates').textContent = `${formatDateRange(t.startDate, t.endDate)}（${tripDays(t.startDate, t.endDate)} 天）`;
-  $('trip-description').textContent = t.description || '（尚無旅行介紹）';
-  $('owner-name').textContent = t.owner.name;
 
-  // 倒數／旅行中／回憶
-  const ph = DPJournal.phase(t.startDate, t.endDate, DPJournal.localToday());
-  if (ph.phase !== 'unknown') {
+  const getPhase = () => DPJournal.phase(t.startDate, t.endDate, DPJournal.localToday());
+  function renderCover() {
+    const box = $('cover-box');
+    box.replaceChildren();
+    if (!t.coverUrl) return;
+    const img = h('img', { attrs: { alt: '', referrerpolicy: 'no-referrer' } });
+    img.onerror = () => img.remove();
+    img.src = t.coverUrl;
+    box.appendChild(img);
+  }
+  function renderTripHeader() {
+    document.title = `${t.title} | Days & Places`;
+    $('trip-title').textContent = t.title;
+    $('trip-destination').textContent = t.destination;
+    $('trip-dates').textContent = `${formatDateRange(t.startDate, t.endDate)}（${tripDays(t.startDate, t.endDate)} 天）`;
+    $('trip-description').textContent = t.description || '（尚無旅行介紹）';
+    $('owner-name').textContent = t.owner.name;
+
+    // 倒數／旅行中／回憶
+    const ph = getPhase();
     const el = $('trip-phase');
-    el.textContent = DPJournal.phaseText(ph);
-    el.className = `trip-phase trip-phase-${ph.phase}`;
-  }
-  if (ph.phase === 'after') {
+    if (ph.phase !== 'unknown') {
+      el.textContent = DPJournal.phaseText(ph);
+      el.className = `trip-phase trip-phase-${ph.phase}`;
+    } else {
+      el.textContent = '';
+      el.className = 'trip-phase d-none';
+    }
     const a = $('recap-link');
-    a.href = `/recap.html?id=${encodeURIComponent(t.id)}`;
-    a.classList.remove('d-none');
+    if (ph.phase === 'after') {
+      a.href = `/recap.html?id=${encodeURIComponent(t.id)}`;
+      a.classList.remove('d-none');
+    } else {
+      a.classList.add('d-none');
+    }
   }
-
+  renderTripHeader();
   const badge = $('role-badge');
   badge.textContent = roleLabel(t.role);
   badge.classList.add(`role-${t.role.toLowerCase()}`);
 
-  if (t.coverUrl) {
-    const img = h('img', { attrs: { alt: '', referrerpolicy: 'no-referrer' } });
-    img.onerror = () => img.remove();
-    img.src = t.coverUrl;
-    $('cover-box').appendChild(img);
-  }
+  renderCover();
   $('trip-content').classList.remove('d-none');
 
   // ---------- 提示訊息 ----------
@@ -62,23 +75,58 @@
     getMapConfig: () => mapConfig,
   });
 
-  function showItinerary(p) {
+  function showItinerary(p, force) {
     $('schedule-box').replaceChildren();
     $('itinerary').classList.remove('d-none');
-    itin.update(p.schedule, p.notes, p.tripInfo);
+    itin.update(p.schedule, p.notes);
     loadWeather();
+    loadTravel(p.schedule, force);
   }
   function hideItinerary() { $('itinerary').classList.add('d-none'); }
 
   // 天氣：預報只涵蓋未來約兩週，已結束或太遠的旅行不查。失敗就安靜地不顯示，不影響行程。
   let weatherAsked = false;
   async function loadWeather() {
-    if (weatherAsked || ph.phase === 'after') return;
-    const toStart = ph.phase === 'before' ? ph.daysToStart : 0;
+    const cur = getPhase();
+    if (weatherAsked || cur.phase === 'after') return;
+    const toStart = cur.phase === 'before' ? cur.daysToStart : 0;
     if (toStart > 15) return;
     weatherAsked = true;
     const res = await apiFetch(`${tripUrl}/weather`);
     if (res.ok && res.data.available) itin.setWeather(res.data.days);
+  }
+
+  // 移動時間：向 Google 地圖估算（經 Apps Script），查不到就不顯示，也不用猜的。
+  // 行程的路段（日期、座標、交通方式）有變才重新查詢；伺服器端有快取，不會重複消耗用量。
+  let travelSig = null;
+  let travelBusy = false;
+  async function loadTravel(schedule, force) {
+    const sig = schedule.map((s) => [s.schedule_id, s.date, s.latitude, s.longitude, s.transport_type].join('|')).join(';');
+    if (travelBusy || (!force && sig === travelSig)) return;
+    travelBusy = true;
+    try {
+      const res = await apiFetch(`${tripUrl}/travel`);
+      if (res.status === 401) return location.replace('/login.html');
+      if (res.ok && res.data && res.data.ok) {
+        travelSig = sig;
+        itin.setTravel(res.data.available ? res.data.legs : {});
+      }
+    } finally {
+      travelBusy = false;
+    }
+  }
+
+  // 旅行基本資訊有變（網頁編輯，或試算表的「旅行資訊」被修改而網站同步）：更新畫面
+  function applyTripBasics(b) {
+    const keys = ['title', 'destination', 'startDate', 'endDate', 'description', 'coverUrl'];
+    const diff = keys.filter((k) => b[k] !== undefined && b[k] !== t[k]);
+    if (!diff.length) return;
+    const datesChanged = diff.includes('startDate') || diff.includes('endDate');
+    t = { ...t, ...Object.fromEntries(diff.map((k) => [k, b[k]])) };
+    renderTripHeader();
+    if (diff.includes('coverUrl')) renderCover();
+    itin.setTrip(t);
+    if (datesChanged || diff.includes('destination')) { weatherAsked = false; loadWeather(); }
   }
 
   async function loadMembers() {
@@ -124,15 +172,17 @@
 
   // 資料提醒（僅 Owner / Editor 會收到，含列號，方便回到 Google Sheets 修正）
   const WARN_TEXT = {
-    INCOMPLETE_ROW: '缺少日期或景點名稱，這一列不會顯示',
-    MISSING_ID: '尚未產生 schedule_id（稍後會自動補上）',
-    DUPLICATE_ID: 'schedule_id 重複，這一列被略過',
+    INCOMPLETE_ROW: '缺少日期或地點名稱，這一列不會顯示',
+    MISSING_ID: '行程編號還沒產生（稍後會自動補上）',
+    DUPLICATE_ID: '行程編號重複，這一列被略過',
     INVALID_NUMBER: '有欄位的數值格式不正確，已忽略',
     INVALID_TIME: '時間格式需為 HH:mm，已忽略',
     INVALID_TRANSPORT: '交通方式無法辨識，已忽略',
     INVALID_DATE: '日期格式需為 yyyy-mm-dd',
+    INVALID_TIME_RANGE: '結束時間早於開始時間（跨日請拆成兩列）',
     ORPHAN_NOTE: '備註對應不到任何景點，已略過',
   };
+  const SHEET_NAME = { TripInfo: '旅行資訊', Schedule: '行程', Notes: '備註', Settings: '系統設定' };
   function renderWarnings(list) {
     const box = $('warn-list');
     box.replaceChildren();
@@ -142,7 +192,7 @@
     const ul = h('ul', { class: 'mt-2 mb-0' });
     list.slice(0, 50).forEach((w) => {
       const text = WARN_TEXT[w.code] ? `第 ${w.row} 列：${WARN_TEXT[w.code]}` : w.message;
-      ul.appendChild(h('li', { text: `${w.sheet}｜${text}` }));
+      ul.appendChild(h('li', { text: `${SHEET_NAME[w.sheet] || w.sheet}｜${text}` }));
     });
     if (list.length > 50) ul.appendChild(h('li', { text: `…還有 ${list.length - 50} 項` }));
     details.appendChild(ul);
@@ -187,12 +237,13 @@
       if (!res.ok || !res.data.ok) { $('schedule-box').replaceChildren(h('div', { class: 'dp-empty', text: '行程載入失敗，請稍後再試。' })); return; }
 
       const p = res.data;
+      if (p.trip) applyTripBasics(p.trip);
       const connected = renderSource(p);
       if (connected && p.schedule.length) {
-        showItinerary(p);
+        showItinerary(p, force);
       } else if (connected && (p.source.status === 'active' || p.source.stale)) {
         hideItinerary();
-        $('schedule-box').replaceChildren(h('div', { class: 'dp-empty', text: '目前沒有行程。請在 Google Sheets 的 Schedule 工作表新增景點。' }));
+        $('schedule-box').replaceChildren(h('div', { class: 'dp-empty', text: '目前沒有行程。請在 Google Sheets 的「行程」工作表新增景點。' }));
       } else if (!connected) {
         hideItinerary();
         $('schedule-box').replaceChildren(h('div', { class: 'dp-empty', text: p.source.status === 'pending' ? 'Google Sheets 處理中…' : '此旅行尚未連結 Google Sheets，行程暫時無法顯示。' }));
@@ -363,12 +414,14 @@
     const res = await apiFetch(`${tripUrl}/data-source/upgrade`, { method: 'POST' });
     if (res.status === 401) return location.replace('/login.html');
     if (!res.ok) { btn.disabled = false; return flash('danger', (res.data && res.data.message) || '升級失敗，請稍後再試。'); }
-    const msg = {
-      added: '已升級：Schedule 新增了 map_url 欄位，現在可以直接貼上 Google Maps 連結。',
-      present: '試算表已經是最新格式。',
-      blocked: 'Schedule 的第 17 欄已被其他資料佔用，無法自動新增 map_url 欄位。你仍可繼續使用原本的欄位。',
-    }[res.data.mapUrl] || '已完成升級。';
-    flash(res.data.mapUrl === 'blocked' ? 'warning' : 'success', msg);
+    const parts = [];
+    const loc = res.data.localized;
+    if (loc && loc.renamed && loc.renamed.length) parts.push('工作表名稱與欄位標題已改成中文，座標等系統欄位已隱藏');
+    if (res.data.mapUrl === 'added') parts.push('新增了「Google 地圖連結」欄位，現在可以直接貼上 Google Maps 連結');
+    const blocked = res.data.mapUrl === 'blocked';
+    if (blocked) parts.push('「行程」的第 17 欄已被其他資料佔用，無法自動新增「Google 地圖連結」欄位，你仍可繼續使用原本的欄位');
+    const msg = parts.length ? `已升級：${parts.join('；')}。` : '試算表已經是最新格式。';
+    flash(blocked ? 'warning' : 'success', msg);
     loadSchedule(true);
   }
 
@@ -412,7 +465,7 @@
 
       const help = h('details', { class: 'small text-muted-dp mt-3' });
       help.appendChild(h('summary', { text: '連結既有試算表前，需要知道的事' }));
-      help.appendChild(h('div', { class: 'mt-2', text: '只能連結你自己擁有的試算表。系統會在其中補建 TripInfo、Schedule、Notes、Settings 四個工作表，不會更動你原有的工作表與資料。若已有同名但格式不符的工作表，會停止並提示你先改名。' }));
+      help.appendChild(h('div', { class: 'mt-2', text: '只能連結你自己擁有的試算表。系統會在其中補建「旅行資訊」、「行程」、「備註」、「系統設定」四個工作表，不會更動你原有的工作表與資料。若已有同名但格式不符的工作表，會停止並提示你先改名。' }));
       return;
     }
 
@@ -421,7 +474,10 @@
       panel.appendChild(h('a', { class: 'btn btn-dp btn-sm mb-3', text: '重新授權', attrs: { href: `/api/google/connect?tripId=${encodeURIComponent(id)}` } }));
     }
     if (d.source.upgradeAvailable) {
-      panel.appendChild(h('div', { class: 'alert alert-info mb-2', text: '這份試算表可以升級：新增 map_url 欄位後，你只要在試算表貼上 Google Maps 地點連結，座標與名稱就會自動填入。升級只會新增一個欄位標題，不會更動任何資料。' }));
+      const ups = [];
+      if (d.source.upgradeChinese) ups.push('工作表名稱與欄位標題改成中文，並隱藏座標等系統欄位');
+      if (d.source.upgradeMapUrl) ups.push('新增「Google 地圖連結」欄位（貼上 Google Maps 地點連結，位置與名稱就會自動填入）');
+      panel.appendChild(h('div', { class: 'alert alert-info mb-2', text: `這份試算表可以升級：${ups.join('；')}。升級不會刪除或更動你已經填寫的內容。` }));
       const up = h('button', { class: 'btn btn-dp btn-sm mb-3', text: '升級試算表', attrs: { type: 'button' } });
       up.addEventListener('click', () => upgradeSheet(up));
       panel.appendChild(up);
@@ -436,6 +492,98 @@
     actions.append(swap, un);
     row.appendChild(actions);
     panel.appendChild(row);
+  }
+
+  // ---------- Owner：編輯旅行基本資訊 ----------
+  // 只能改名稱、目的地、日期、介紹、封面。行程內容（景點、時間、備註）仍然只能在 Google Sheets 修改。
+  // 已連結試算表時會先寫入試算表的「旅行資訊」，成功才更新網站。
+  if (isOwner) {
+    const btn = $('edit-trip-btn');
+    btn.classList.remove('d-none');
+    btn.addEventListener('click', openEditTrip);
+  }
+
+  function openEditTrip() {
+    const dlg = h('dialog', { class: 'dp-dialog dp-dialog-wide' });
+    dlg.appendChild(h('h2', { class: 'dp-dialog-title', text: '編輯旅行資訊' }));
+    const form = h('form', { class: 'dp-form', attrs: { novalidate: '' } });
+    const fields = {};
+    const add = (key, label, el, hint) => {
+      const wrap = h('div', { class: 'mb-3' });
+      el.id = `edit-${key}`;
+      el.classList.add('form-control');
+      el.value = t[key] || '';
+      fields[key] = el;
+      wrap.append(h('label', { class: 'form-label small mb-1', text: label, attrs: { for: el.id } }), el);
+      if (hint) wrap.appendChild(h('div', { class: 'form-text', text: hint }));
+      wrap.appendChild(h('div', { class: 'invalid-feedback', attrs: { 'data-error-for': key } }));
+      form.appendChild(wrap);
+      return wrap;
+    };
+    add('title', '旅行名稱', h('input', { attrs: { maxlength: '80', autocomplete: 'off' } }));
+    add('destination', '目的地', h('input', { attrs: { maxlength: '80', autocomplete: 'off' } }));
+    const row = h('div', { class: 'row g-3 mb-0' });
+    const col = (key, label) => {
+      const c = h('div', { class: 'col-6' });
+      const holder = h('div');
+      c.appendChild(holder);
+      row.appendChild(c);
+      const el = h('input', { attrs: { type: 'date' } });
+      el.id = `edit-${key}`; el.classList.add('form-control'); el.value = t[key];
+      fields[key] = el;
+      const wrap = h('div', { class: 'mb-3' }, [h('label', { class: 'form-label small mb-1', text: label, attrs: { for: el.id } }), el, h('div', { class: 'invalid-feedback', attrs: { 'data-error-for': key } })]);
+      c.replaceChildren(wrap);
+    };
+    col('startDate', '開始日期');
+    col('endDate', '結束日期');
+    form.appendChild(row);
+    add('description', '旅行介紹（選填）', h('textarea', { attrs: { rows: '3', maxlength: '1000' } }));
+    add('coverUrl', '封面圖片網址（選填，需為 https）', h('input', { attrs: { type: 'url', maxlength: '500', placeholder: 'https://' } }));
+    const linked = t.sheetStatus && t.sheetStatus !== 'not_connected' && t.sheetStatus !== 'pending';
+    form.appendChild(h('p', { class: 'dp-dialog-text text-muted-dp', text: linked
+      ? '儲存後會同步更新 Google Sheets 的「旅行資訊」工作表。景點與時間等行程內容，請繼續在 Google Sheets 修改。'
+      : '這個旅行還沒有連結 Google Sheets，儲存後只會更新網站上的資訊。' }));
+    const errBox = h('p', { class: 'dp-dialog-error d-none', attrs: { role: 'alert' } });
+    form.appendChild(errBox);
+    const cancel = h('button', { class: 'btn btn-dp-outline btn-sm', text: '取消', attrs: { type: 'button' } });
+    const save = h('button', { class: 'btn btn-dp btn-sm', text: '儲存', attrs: { type: 'submit' } });
+    form.appendChild(h('div', { class: 'dp-dialog-actions' }, [cancel, save]));
+    dlg.appendChild(form);
+
+    const close = () => { dlg.close(); dlg.remove(); };
+    cancel.addEventListener('click', close);
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+    const showErrors = (errors) => {
+      Object.entries(fields).forEach(([k, el]) => el.classList.toggle('is-invalid', !!(errors && errors[k])));
+      form.querySelectorAll('[data-error-for]').forEach((n) => { n.textContent = (errors && errors[n.dataset.errorFor]) || ''; });
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showErrors(null);
+      errBox.classList.add('d-none');
+      const payload = {};
+      Object.entries(fields).forEach(([k, el]) => { payload[k] = el.value.trim(); });
+      save.disabled = true; save.textContent = '儲存中…';
+      const res = await apiFetch(tripUrl, { method: 'PATCH', body: JSON.stringify(payload) });
+      if (res.status === 401) return location.replace('/login.html');
+      save.disabled = false; save.textContent = '儲存';
+      if (res.ok && res.data && res.data.ok) {
+        applyTripBasics(res.data.trip);
+        close();
+        if (res.data.outOfRange > 0) {
+          await noticeDialog({ title: '有景點不在新的旅行日期內', body: [`有 ${res.data.outOfRange} 個景點的日期不在新的旅行日期範圍內。它們不會被刪除，會顯示在「範圍外」分頁。`, '如果要改這些景點的日期，請到 Google Sheets 的「行程」工作表修改。'] });
+        }
+        loadSchedule(true);
+        return;
+      }
+      if (res.data && res.data.code === 'VALIDATION') return showErrors(res.data.errors);
+      errBox.textContent = (res.data && res.data.message) || '儲存失敗，請稍後再試。旅行資訊沒有被更改。';
+      errBox.classList.remove('d-none');
+    });
+
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    fields.title.focus();
   }
 
   // ---------- 啟動 ----------

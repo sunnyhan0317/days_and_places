@@ -66,5 +66,13 @@ ck('登入不會覆蓋使用者自訂的頭像', /!user\.avatarCustom/.test(read
 ck('目前位置天氣只由後端呼叫，前端沒有直接連第三方', !read('client/js/shell.js').includes('open-meteo'));
 ck('目前位置天氣的座標不寫入 localStorage／sessionStorage', !/(local|session)Storage\.setItem\([^)]*(lat|lng|coords)/i.test(read('client/js/shell.js')));
 
+// 8. 旅行資訊編輯與移動時間
+ck('修改旅行資訊只有 Owner 可以（PATCH /:id 需 requireOwner）', /router\.patch\('\/:id', loadMembership, requireOwner, updateTrip\)/.test(tripsRoutes));
+ck('網站沒有任何新增／修改／刪除「行程內容」的 API（行程、備註）', !/router\.(post|put|patch|delete)\('\/:id\/(schedule|notes|stops)/.test(tripsRoutes));
+ck('移動時間路由需成員身分並有速率限制', /router\.get\('\/:id\/travel', loadMembership, travelLimit/.test(tripsRoutes));
+ck('前端沒有直接呼叫 Google 地圖路線服務（移動時間一律經後端）', !/directions|routes\.googleapis|maps\/api\/directions/i.test(read('client/js/trip.js') + read('client/js/itinerary.js') + read('client/js/recap.js')));
+ck('試算表寫入旅行資訊失敗時，網站不更新（先寫試算表、再存網站）', (() => { const t = read('server/controllers/tripController.js'); const i = t.indexOf("'updateTripInfo'"); return i > 0 && t.indexOf('await trip.save()', i) > i; })());
+ck('Apps Script 的 getTravelTimes／updateTripInfo 都會檢查旅行綁定', (() => { const a = read('apps-script/Travel.gs') + read('apps-script/SheetsService.gs'); return /function actionGetTravelTimes_[\s\S]*?assertTripBound_/.test(a) && /function actionUpdateTripInfo_[\s\S]*?assertTripBound_/.test(a); })());
+
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);

@@ -120,7 +120,9 @@ async function getDataSource(req, res, next) {
             ownerAuth: ds.ownerAuthStatus,
             spreadsheetUrl: sheetUrl(ds.spreadsheetId),
             lastSyncedAt: ds.lastSyncedAt || null,
-            upgradeAvailable: !!(ds.features && ds.features.mapUrl === false),
+            upgradeAvailable: !!(ds.features && (ds.features.mapUrl === false || ds.features.chinese === false)),
+            upgradeMapUrl: !!(ds.features && ds.features.mapUrl === false),
+            upgradeChinese: !!(ds.features && ds.features.chinese === false),
           }
         : { connected: false, pending: !!ds },
     });
@@ -391,7 +393,7 @@ async function unlinkDataSource(req, res, next) {
   }
 }
 
-// POST /api/trips/:id/data-source/upgrade（僅 Owner）：為既有試算表新增 map_url 欄位並重建觸發器
+// POST /api/trips/:id/data-source/upgrade（僅 Owner）：升級既有試算表（新增地圖連結欄位、改成中文、隱藏系統欄位）並重建觸發器
 async function upgradeDataSource(req, res, next) {
   try {
     const ds = await DataSource.findOne({ tripId: req.trip._id });
@@ -406,10 +408,14 @@ async function upgradeDataSource(req, res, next) {
       throw err;
     }
     const mapUrl = result.mapUrl === 'added' || result.mapUrl === 'present' ? true : (result.mapUrl === 'blocked' ? null : false);
-    await DataSource.updateOne({ _id: ds._id }, { $set: { 'features.mapUrl': mapUrl } });
+    const localized = result.localized || null;
+    const chinese = localized ? localized.blocked.length === 0 : undefined;
+    const set = { 'features.mapUrl': mapUrl };
+    if (chinese !== undefined) set['features.chinese'] = chinese;
+    await DataSource.updateOne({ _id: ds._id }, { $set: set });
     dropCache(req.trip._id);
-    await ActivityLog.create({ tripId: req.trip._id, actorId: req.user._id, action: 'datasource.upgrade', meta: { mapUrl: result.mapUrl } });
-    res.json({ ok: true, mapUrl: result.mapUrl });
+    await ActivityLog.create({ tripId: req.trip._id, actorId: req.user._id, action: 'datasource.upgrade', meta: { mapUrl: result.mapUrl, localized } });
+    res.json({ ok: true, mapUrl: result.mapUrl, localized });
   } catch (err) {
     next(err);
   }

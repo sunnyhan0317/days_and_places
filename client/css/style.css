@@ -177,3 +177,4 @@ textarea.form-control { border: 1px solid var(--dp-line); padding: .5rem .6rem; 
 .dp-wx-next-label { color: var(--dp-muted); }
 .dp-wx-note { font-size: .92rem; }
 .dp-wx-privacy { font-size: .75rem; color: var(--dp-muted); margin-top: .7rem; }
+.dp-dialog-wide { max-width: min(36rem, calc(100vw - 2rem)); }

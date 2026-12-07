@@ -46,9 +46,9 @@ const ck = (n, c, x) => { c ? pass++ : fail++; console.log(`${c ? 'OK  ' : 'FAIL
 
   // 3. 回顧
   const sched = [
-    { date: '2026-12-05', place_name: 'A', start_time: '09:00', end_time: '10:00', stay_duration: 60, travel_duration: 20, transport_type: 'walking' },
-    { date: '2026-12-05', place_name: 'B', start_time: '11:00', end_time: '12:30', stay_duration: 90, travel_duration: null, transport_type: 'transit' },
-    { date: '2026-12-06', place_name: 'C', start_time: '08:30', end_time: '', stay_duration: null, travel_duration: 30, transport_type: 'walking' },
+    { date: '2026-12-05', place_name: 'A', start_time: '09:00', end_time: '10:00', stay_duration: 60, travel_minutes: 20, transport_type: 'walking' },
+    { date: '2026-12-05', place_name: 'B', start_time: '11:00', end_time: '12:30', stay_duration: 90, travel_minutes: null, transport_type: 'transit' },
+    { date: '2026-12-06', place_name: 'C', start_time: '08:30', end_time: '', stay_duration: null, travel_minutes: 30, transport_type: 'walking' },
   ];
   const r = J.recap(sched);
   ck('回顧：景點與有行程天數', r.stops === 3 && r.activeDays === 2);
@@ -59,6 +59,17 @@ const ck = (n, c, x) => { c ? pass++ : fail++; console.log(`${c ? 'OK  ' : 'FAIL
   ck('回顧：每天起訖', r.days[0].first === 'A' && r.days[0].last === 'B');
   ck('回顧：每天都只有 1 個景點時不顯示「最滿的一天」', J.recap([sched[0], sched[2]]).busiest === null);
   ck('回顧：空資料不出錯', J.recap([]).stops === 0 && J.recap([]).earliest === null);
+
+  // 移動時間不夠
+  const P = (st, en, stay) => ({ place_name: 'P', start_time: st, end_time: en || '', stay_duration: stay === undefined ? null : stay });
+  const C = (st) => ({ place_name: 'C', start_time: st });
+  ck('提醒：間隔比移動時間短 → 提醒', JSON.stringify(J.tightIssue(P('09:00', '10:00'), C('10:10'), 25)) === JSON.stringify({ type: 'tight', from_name: 'P', needed: 25, gap: 10 }));
+  ck('提醒：間隔剛好等於移動時間 → 不提醒', J.tightIssue(P('09:00', '10:00'), C('10:25'), 25) === null);
+  ck('提醒：間隔足夠 → 不提醒', J.tightIssue(P('09:00', '10:00'), C('11:00'), 25) === null);
+  ck('提醒：上一站沒有結束時間但有停留時間 → 用開始＋停留', J.tightIssue(P('09:00', '', 60), C('10:10'), 25).gap === 10);
+  ck('提醒：上一站沒有結束也沒有停留 → 不判斷', J.tightIssue(P('09:00'), C('09:05'), 25) === null);
+  ck('提醒：已經重疊（gap<0）不在這裡提醒', J.tightIssue(P('09:00', '10:00'), C('09:30'), 25) === null);
+  ck('提醒：沒有移動時間或下一站沒填開始時間 → 不判斷', J.tightIssue(P('09:00', '10:00'), C('10:10'), null) === null && J.tightIssue(P('09:00', '10:00'), { place_name: 'C' }, 25) === null && J.tightIssue(null, C('10:10'), 25) === null);
 
   // 5. 天氣
   ck('中心點取有座標的景點', JSON.stringify(centroid([{ latitude: 35, longitude: 135 }, { latitude: 36, longitude: 137 }, { latitude: null, longitude: null }])) === '{"lat":35.5,"lng":136}');

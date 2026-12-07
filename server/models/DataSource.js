@@ -20,7 +20,8 @@ const schema = new mongoose.Schema(
     lastSyncedAt: { type: Date },
     triggerInstalled: { type: Boolean, default: false },
     // 試算表功能：mapUrl = 是否有 map_url 欄位（false 可升級；null 表示該欄位被其他資料佔用，無法自動升級）
-    features: { mapUrl: { type: Boolean } },
+    // chinese = 工作表名稱與欄位標題是否已是中文（false 可升級）
+    features: { mapUrl: { type: Boolean }, chinese: { type: Boolean } },
     platformPermissionId: { type: String, default: '' },
     // 平台帳號的編輯權限是否由本系統新增（解除連結時，只移除自己新增的權限）
     platformShareCreatedByUs: { type: Boolean, default: true },

@@ -10,7 +10,7 @@ class AppsScriptError extends Error {
   }
 }
 
-const READ_ONLY_ACTIONS = new Set(['ping', 'validateSheet', 'getVersion', 'getAll']);
+const READ_ONLY_ACTIONS = new Set(['ping', 'validateSheet', 'getVersion', 'getAll', 'getTravelTimes']);
 const TIMEOUT_MS = 30000;
 
 function assertConfigured() {
