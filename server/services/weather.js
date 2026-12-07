@@ -46,6 +46,18 @@ async function geocode(name, fetchImpl) {
   return { lat: round2(r.latitude), lng: round2(r.longitude) };
 }
 
+// 以城市名稱找座標（定位失敗時的備案）。只送城市名稱給 Open-Meteo，不含任何使用者資料。
+async function geocodeCity(name, fetchImpl = globalThis.fetch) {
+  const n = String(name || '').trim();
+  if (!n || n.length > 60) return { ok: false, reason: 'BAD_LOCATION' };
+  try {
+    const data = await getJson(fetchImpl, `${GEOCODE_URL}?name=${encodeURIComponent(n)}&count=1&language=zh&format=json`);
+    const r = data && data.results && data.results[0];
+    if (!r || num(r.latitude) === null || num(r.longitude) === null) return { ok: false, reason: 'NO_LOCATION' };
+    return { ok: true, lat: r.latitude, lng: r.longitude, name: typeof r.name === 'string' ? r.name.slice(0, 60) : n };
+  } catch (e) { return { ok: false, reason: 'UPSTREAM' }; }
+}
+
 // 回傳 { available, reason?, location?, days: { 'YYYY-MM-DD': { code, max, min, rain } } }
 async function getWeather({ stops, destination, startDate, endDate }, { fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
   // 預報範圍：今天起 14 天（比 Open-Meteo 的 15 天略保守，避免時區差一天）
@@ -134,4 +146,4 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
   return value;
 }
 
-module.exports = { getWeather, getCurrentWeather, centroid };
+module.exports = { getWeather, getCurrentWeather, geocodeCity, centroid };

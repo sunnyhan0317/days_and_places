@@ -29,10 +29,26 @@
   }
   function writeCache(data) { try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data })); } catch (e) { /* ignore */ } }
 
+  const CITY_KEY = 'dp_wx_city';
+  const savedCity = () => { try { return (localStorage.getItem(CITY_KEY) || '').slice(0, 60); } catch (e) { return ''; } };
+  const saveCity = (c) => { try { if (c) localStorage.setItem(CITY_KEY, c); else localStorage.removeItem(CITY_KEY); } catch (e) { /* ignore */ } };
+
   async function fetchWeather(lat, lng) {
     const res = await api(`/api/users/me/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
     if (res.status === 401) return location.replace('/login.html');
-    if (res.ok && res.data && res.data.available) { writeCache(res.data); setWx('ok', res.data); } else setWx('error');
+    if (res.ok && res.data && res.data.available) { writeCache(res.data); setWx('ok', res.data); } else setWx('server');
+  }
+
+  // 備案：定位不能用時，改用使用者輸入的城市名稱（只儲存城市名稱，不是精確位置）
+  async function fetchCity(name) {
+    const city = String(name || '').trim().slice(0, 60);
+    if (!city) return;
+    setWx('loading', state.wx.data);
+    const res = await api(`/api/users/me/weather?city=${encodeURIComponent(city)}`);
+    if (res.status === 401) return location.replace('/login.html');
+    if (res.ok && res.data && res.data.available) { saveCity(city); setWx('ok', { ...res.data, place: res.data.place || city }); }
+    else if (res.ok && res.data && res.data.reason === 'NO_LOCATION') setWx('nocity');
+    else setWx('server');
   }
 
   function locate() {
@@ -40,7 +56,11 @@
     setWx('loading', state.wx.data);
     navigator.geolocation.getCurrentPosition(
       (pos) => fetchWeather(pos.coords.latitude, pos.coords.longitude),
-      (err) => setWx(err && err.code === 1 ? 'denied' : 'error'),
+      (err) => {
+        // 定位失敗：有存過城市就直接用城市；否則依原因說明
+        if (savedCity()) return fetchCity(savedCity());
+        setWx(err && err.code === 1 ? 'denied' : err && err.code === 2 ? 'unavailable' : err && err.code === 3 ? 'timeout' : 'error');
+      },
       { timeout: 10000, maximumAge: 10 * 60 * 1000 }
     );
   }
@@ -49,6 +69,7 @@
     if (!navigator.geolocation) return setWx('unsupported');
     const cached = readCache();
     if (cached) setWx('ok', cached);
+    else if (savedCity()) fetchCity(savedCity()); // 之前選過城市：先顯示，不用再問
     let perm = 'prompt';
     try { if (navigator.permissions) { const p = await navigator.permissions.query({ name: 'geolocation' }); perm = p.state; p.onchange = () => { if (p.state === 'granted') locate(); else if (p.state === 'denied') setWx('denied'); }; } } catch (e) { /* 舊瀏覽器 */ }
     if (perm === 'granted') { if (!cached) locate(); setInterval(locate, 30 * 60 * 1000); } // 已授權：自動取得並每 30 分鐘更新
@@ -86,7 +107,7 @@
         const main = el('div', 'dp-wx-main');
         main.append(el('span', 'dp-wx-symbol', l.symbol, { 'aria-hidden': 'true' }), el('span', 'dp-wx-temp', deg(c.temp)));
         const side = el('div', 'dp-wx-side');
-        side.append(el('div', 'dp-wx-label', l.label));
+        side.append(el('div', 'dp-wx-label', data.place ? `${data.place}　${l.label}` : l.label));
         const t0 = data.days && data.days[0];
         const bits = [];
         if (c.feels !== null) bits.push(`體感 ${deg(c.feels)}`);
@@ -114,7 +135,11 @@
       const msg = {
         ask: '想隨時看到你所在地的天氣嗎？按下按鈕後，瀏覽器會詢問是否允許取得位置。',
         denied: '位置權限被關閉了。到瀏覽器網址列旁的網站設定，把「位置」改為允許後，再按「重試」。',
-        error: '暫時取不到天氣，請稍後再試。',
+        error: '暫時取不到你的位置，請稍後再試，或改輸入城市名稱。',
+        unavailable: '瀏覽器無法判斷你的位置（電腦沒有開啟定位服務，或沒有網路定位時常見）。可以改輸入城市名稱。',
+        timeout: '取得位置逾時。請重試，或改輸入城市名稱。',
+        server: '已取得位置，但天氣服務暫時沒有回應，請稍後再試。',
+        nocity: '找不到這個城市，請換個寫法（例如「台北」或「Taipei」）。',
         unsupported: '這個瀏覽器不支援定位，所以無法顯示目前位置的天氣。',
       }[status];
       box.append(el('div', 'dp-wx-note', msg));
@@ -122,6 +147,14 @@
         const b = el('button', 'btn btn-dp btn-sm mt-2', status === 'ask' ? '顯示目前位置的天氣' : '重試', { type: 'button' });
         b.addEventListener('click', locate);
         box.append(b);
+      }
+      if (status !== 'unsupported' && status !== 'ask' && status !== 'server') {
+        const form = el('form', 'd-flex gap-2 mt-2');
+        const inp = el('input', 'form-control form-control-sm', '', { type: 'text', maxlength: '60', placeholder: '輸入城市，例如：台北', 'aria-label': '城市名稱' });
+        const go = el('button', 'btn btn-outline-secondary btn-sm', '查詢', { type: 'submit' });
+        form.append(inp, go);
+        form.addEventListener('submit', (e) => { e.preventDefault(); fetchCity(inp.value); });
+        box.append(form);
       }
       box.append(el('div', 'dp-wx-privacy', '只會把約略位置（小數點後兩位）交給後端查詢天氣，不會儲存。'));
     };
