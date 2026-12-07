@@ -27,7 +27,13 @@ async function getJson(fetchImpl, url) {
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetchImpl(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      const ra = res.headers && typeof res.headers.get === 'function' ? Number(res.headers.get('retry-after')) : NaN;
+      if (Number.isFinite(ra) && ra > 0) err.retryAfter = ra;
+      throw err;
+    }
     return await res.json();
   } finally {
     clearTimeout(timer);
@@ -115,14 +121,27 @@ async function getWeather({ stops, destination, startDate, endDate }, { fetchImp
 
 // 使用者目前位置的天氣（首頁／導覽列用）。座標由瀏覽器定位取得，這裡先四捨五入到約 1 公里再送出，
 // 回應也不含座標。快取 15 分鐘。回傳 { available, reason?, current, days: [{date, code, max, min, rain}] }
-const HERE_TTL_MS = 15 * 60 * 1000;
+const HERE_TTL_MS = 30 * 60 * 1000;     // 新鮮資料：30 分鐘內直接用快取
+const HERE_STALE_MS = 6 * 60 * 60 * 1000; // 外部服務失敗時，最多沿用 6 小時內的舊資料（並標示 stale）
+const COOLDOWN_DEFAULT_MS = 5 * 60 * 1000;
+const lastGood = new Map(); // key -> { at, value }
+let cooldownUntil = 0;       // 被限流（429）後暫停呼叫，避免越送越被擋
+
 async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
   if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)
     || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { available: false, reason: 'BAD_LOCATION' };
-  const la = round2(lat), ln = round2(lng);
+  // 約 10 公里的精度就夠看天氣；越粗，同一地區的使用者越能共用快取，也越不洩漏位置
+  const la = Math.round(lat * 10) / 10, ln = Math.round(lng * 10) / 10;
   const key = `here:${la},${ln}`;
   const hit = cacheGet(key, now, HERE_TTL_MS);
   if (hit) return hit;
+
+  const fallback = (detail) => {
+    const g = lastGood.get(key);
+    if (g && now - g.at < HERE_STALE_MS) return { ...g.value, stale: true };
+    return { available: false, reason: 'UPSTREAM', detail };
+  };
+  if (now < cooldownUntil) return fallback('天氣服務請求過多（429），稍後會自動恢復');
 
   const url = `${FORECAST_URL}?latitude=${la}&longitude=${ln}`
     + '&current=temperature_2m,apparent_temperature,weather_code,is_day'
@@ -131,8 +150,9 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
   let data;
   try { data = await getJson(fetchImpl, url); } catch (e) {
     const detail = errDetail(e);
+    if (e && e.status === 429) cooldownUntil = now + Math.min((e.retryAfter || 0) * 1000 || COOLDOWN_DEFAULT_MS, 60 * 60 * 1000);
     console.error('[weather] 目前位置天氣查詢失敗：', detail);
-    return { available: false, reason: 'UPSTREAM', detail };
+    return fallback(e && e.status === 429 ? '天氣服務請求過多（429），稍後會自動恢復' : detail);
   }
   const c = data && data.current;
   const code = c ? num(c.weather_code) : null;
@@ -154,7 +174,11 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
     days,
   };
   cacheSet(key, value, now);
+  lastGood.set(key, { at: now, value });
+  if (lastGood.size > 500) lastGood.clear();
   return value;
 }
 
-module.exports = { getWeather, getCurrentWeather, geocodeCity, centroid };
+function resetHereState() { cooldownUntil = 0; lastGood.clear(); }
+
+module.exports = { getWeather, getCurrentWeather, geocodeCity, centroid, resetHereState };

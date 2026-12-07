@@ -2,7 +2,7 @@
 const { validateName, validateAvatarDataUrl } = require('../server/utils/profile');
 const { updateMe, weatherHere } = require('../server/controllers/profileController');
 const { geocodeCity } = require('../server/services/weather');
-const { getCurrentWeather } = require('../server/services/weather');
+const { getCurrentWeather, resetHereState } = require('../server/services/weather');
 let pass = 0, fail = 0;
 const ck = (n, c, x) => { c ? pass++ : fail++; console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${!c && x !== undefined ? ' → ' + JSON.stringify(x) : ''}`); };
 const b64 = (buf) => buf.toString('base64');
@@ -62,13 +62,13 @@ const call = async (user, body) => { const res = fakeRes(); await updateMe({ use
   let w = await getCurrentWeather({ lat: 25.03312, lng: 121.56478 }, { fetchImpl: okFetch, now: NOW });
   ck('目前天氣：回傳現在與三天預報', w.available && w.current.temp === 22.4 && w.current.code === 3 && w.days.length === 3, w);
   ck('目前天氣：非數值欄位為 null，不亂填', w.days[2].max === null && w.days[2].rain === null);
-  ck('目前天氣：只送出四捨五入到小數點後兩位的座標', calls[0].includes('latitude=25.03&longitude=121.56'), calls[0]);
+  ck('目前天氣：只送出四捨五入到小數點後一位（約 10 公里）的座標', calls[0].includes('latitude=25&longitude=121.6'), calls[0]);
   ck('目前天氣：回應不含座標', !/latitude|longitude|"lat"|"lng"/.test(JSON.stringify(w)));
   const n0 = calls.length;
-  await getCurrentWeather({ lat: 25.0299, lng: 121.5601 }, { fetchImpl: okFetch, now: NOW + 14 * 60 * 1000 });
-  ck('目前天氣：15 分鐘內、約略同位置用快取', calls.length === n0);
-  await getCurrentWeather({ lat: 25.03, lng: 121.56 }, { fetchImpl: okFetch, now: NOW + 16 * 60 * 1000 });
-  ck('目前天氣：超過 15 分鐘重新查詢', calls.length === n0 + 1);
+  await getCurrentWeather({ lat: 25.0299, lng: 121.5601 }, { fetchImpl: okFetch, now: NOW + 29 * 60 * 1000 });
+  ck('目前天氣：30 分鐘內、約略同位置用快取', calls.length === n0);
+  await getCurrentWeather({ lat: 25.03, lng: 121.56 }, { fetchImpl: okFetch, now: NOW + 31 * 60 * 1000 });
+  ck('目前天氣：超過 30 分鐘重新查詢', calls.length === n0 + 1);
   ck('目前天氣：座標超出範圍／非數字被拒絕且不呼叫外部服務',
     (await getCurrentWeather({ lat: 91, lng: 0 }, { fetchImpl: okFetch, now: NOW })).reason === 'BAD_LOCATION'
     && (await getCurrentWeather({ lat: NaN, lng: 0 }, { fetchImpl: okFetch, now: NOW })).reason === 'BAD_LOCATION'
@@ -76,6 +76,19 @@ const call = async (user, body) => { const res = fakeRes(); await updateMe({ use
   ck('目前天氣：外部服務丟錯 → UPSTREAM，不丟例外', (await getCurrentWeather({ lat: 1, lng: 1 }, { fetchImpl: async () => { throw new Error('x'); }, now: NOW })).reason === 'UPSTREAM');
   ck('目前天氣：HTTP 500 → UPSTREAM', (await getCurrentWeather({ lat: 2, lng: 2 }, { fetchImpl: async () => ({ ok: false, status: 500 }), now: NOW })).reason === 'UPSTREAM');
   ck('目前天氣：回應缺少現在天氣 → UPSTREAM（不顯示假資料）', (await getCurrentWeather({ lat: 3, lng: 3 }, { fetchImpl: async () => ({ ok: true, json: async () => ({ daily: {} }) }), now: NOW })).reason === 'UPSTREAM');
+  // 429：先沿用舊資料並暫停呼叫；沒有舊資料才回 UPSTREAM 並說明原因
+  resetHereState();
+  let n429 = 0;
+  const f429 = async () => { n429++; return { ok: false, status: 429, headers: { get: () => '120' } }; };
+  let r429 = await getCurrentWeather({ lat: 40, lng: 40 }, { fetchImpl: f429, now: NOW });
+  ck('目前天氣：429 且沒有舊資料 → UPSTREAM 並說明請求過多', r429.available === false && r429.reason === 'UPSTREAM' && /429/.test(r429.detail));
+  await getCurrentWeather({ lat: 41, lng: 41 }, { fetchImpl: f429, now: NOW + 1000 });
+  ck('目前天氣：被限流後暫停呼叫外部服務', n429 === 1);
+  resetHereState();
+  await getCurrentWeather({ lat: 42, lng: 42 }, { fetchImpl: okFetch, now: NOW });
+  const stale = await getCurrentWeather({ lat: 42, lng: 42 }, { fetchImpl: f429, now: NOW + 40 * 60 * 1000 });
+  ck('目前天氣：外部服務失敗時沿用舊資料並標示 stale', stale.available === true && stale.stale === true);
+  resetHereState();
   const night = await getCurrentWeather({ lat: 4, lng: 4 }, { fetchImpl: async () => ({ ok: true, json: async () => ({ current: { temperature_2m: 5, weather_code: 0, is_day: 0 } }) }), now: NOW });
   ck('目前天氣：夜間與缺少體感／預報也能處理', night.available && night.current.isDay === false && night.current.feels === null && night.days.length === 0);
 

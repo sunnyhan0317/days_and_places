@@ -158,7 +158,7 @@
         form.addEventListener('submit', (e) => { e.preventDefault(); fetchCity(inp.value); });
         box.append(form);
       }
-      box.append(el('div', 'dp-wx-privacy', '只會把約略位置（小數點後兩位）交給後端查詢天氣，不會儲存。'));
+      box.append(el('div', 'dp-wx-privacy', '只會把約略位置（約 10 公里的精度）交給後端查詢天氣，不會儲存。'));
     };
     wxViews.push(render);
     render();
