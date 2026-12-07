@@ -11,6 +11,13 @@ const cache = new Map(); // key -> { at, value }
 const cacheGet = (k, now, ttl = TTL_MS) => { const e = cache.get(k); return e && now - e.at < ttl ? e.value : null; };
 const cacheSet = (k, value, now) => { if (cache.size > 500) cache.clear(); cache.set(k, { at: now, value }); };
 
+// 失敗原因（只含錯誤種類，不含座標）：寫進伺服器紀錄，也回給畫面方便排查
+function errDetail(e) {
+  const code = e && e.cause && (e.cause.code || e.cause.message);
+  const msg = e && e.name === 'AbortError' ? '逾時' : (e && e.message) || '未知錯誤';
+  return String(code ? `${msg}（${code}）` : msg).slice(0, 80);
+}
+
 const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -122,11 +129,15 @@ async function getCurrentWeather({ lat, lng }, { fetchImpl = globalThis.fetch, n
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
     + '&timezone=auto&forecast_days=3';
   let data;
-  try { data = await getJson(fetchImpl, url); } catch (e) { return { available: false, reason: 'UPSTREAM' }; }
+  try { data = await getJson(fetchImpl, url); } catch (e) {
+    const detail = errDetail(e);
+    console.error('[weather] 目前位置天氣查詢失敗：', detail);
+    return { available: false, reason: 'UPSTREAM', detail };
+  }
   const c = data && data.current;
   const code = c ? num(c.weather_code) : null;
   const temp = c ? num(c.temperature_2m) : null;
-  if (code === null || temp === null) return { available: false, reason: 'UPSTREAM' };
+  if (code === null || temp === null) return { available: false, reason: 'UPSTREAM', detail: '天氣服務回傳的資料不完整' };
 
   const d = (data && data.daily) || {};
   const days = (Array.isArray(d.time) ? d.time : []).map((date, i) => ({

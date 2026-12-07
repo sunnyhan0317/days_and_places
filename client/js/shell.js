@@ -36,7 +36,8 @@
   async function fetchWeather(lat, lng) {
     const res = await api(`/api/users/me/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
     if (res.status === 401) return location.replace('/login.html');
-    if (res.ok && res.data && res.data.available) { writeCache(res.data); setWx('ok', res.data); } else setWx('server');
+    if (res.ok && res.data && res.data.available) { writeCache(res.data); setWx('ok', res.data); }
+    else setWx('server', { detail: res.ok && res.data && res.data.detail ? String(res.data.detail) : (res.ok ? '' : `伺服器回應 ${res.status || '無回應'}`) });
   }
 
   // 備案：定位不能用時，改用使用者輸入的城市名稱（只儲存城市名稱，不是精確位置）
@@ -143,6 +144,7 @@
         unsupported: '這個瀏覽器不支援定位，所以無法顯示目前位置的天氣。',
       }[status];
       box.append(el('div', 'dp-wx-note', msg));
+      if (status === 'server' && data && data.detail) box.append(el('div', 'dp-wx-privacy', `原因：${data.detail}`));
       if (status !== 'unsupported') {
         const b = el('button', 'btn btn-dp btn-sm mt-2', status === 'ask' ? '顯示目前位置的天氣' : '重試', { type: 'button' });
         b.addEventListener('click', locate);
