@@ -108,7 +108,8 @@ function legacySheet(ss) {
   ck('新建：沒有英文名稱的工作表', !['TripInfo', 'Schedule', 'Notes', 'Settings'].some((n) => ss.getSheetByName(n)));
   const sched = ss.getSheetByName('行程');
   const heads = Array.from({ length: 17 }, (_, i) => sched.get(1, i + 1));
-  ck('新建：行程標題列是中文', heads[0] === '行程編號' && heads[4] === '地點名稱' && heads[9] === '交通方式' && heads[16] === 'Google 地圖連結', heads);
+  ck('新建：交通方式欄標題有註解說明方向', /從上一站出發/.test(sched.notes['1,10']) && /每天第一個地點不用填/.test(sched.notes['1,10']));
+  ck('新建：行程標題列是中文', heads[0] === '行程編號' && heads[4] === '地點名稱' && heads[9] === '交通方式（從上一站到這裡）' && heads[16] === 'Google 地圖連結', heads);
   ck('新建：標題列沒有任何英文代號', heads.every((h) => !/^[a-z_]+$/.test(h)), heads);
   ck('新建：座標、地點代碼、移動時間欄位被隱藏（G H I K）', [7, 8, 9, 11].every((c) => sched.hidden.has(c)) && !sched.hidden.has(10), [...sched.hidden]);
   ck('新建：旅行資訊內容寫入正確', ss.getSheetByName('旅行資訊').get(2, 2) === '京都五日' && ss.getSheetByName('旅行資訊').get(1, 4) === '出發日期');
@@ -148,6 +149,14 @@ function legacySheet(ss) {
   const after = call(ctx, 'actionGetAll_', SID, { tripId: TRIP });
   ck('升級後：資料讀取結果不變，且標示已中文化', after.schedule.length === 2 && after.schedule[0].place_name === '清水寺' && after.features.chinese === true);
   const again = call(ctx, 'actionUpgradeSchema_', SID, { tripId: TRIP });
+  ck('升級：交通方式欄標題標明「從上一站到這裡」', s2.get(1, 10) === '交通方式（從上一站到這裡）');
+  // 舊版中文標題（只寫「交通方式」）：仍可讀取，但會提示升級；升級後換成新標題
+  s2.cells[1 + ',' + 10] = '交通方式';
+  const legacyCn = call(ctx, 'actionGetAll_', SID, { tripId: TRIP });
+  ck('舊中文標題「交通方式」：仍可讀取資料，且標示可升級', legacyCn.schedule.length === 2 && legacyCn.schedule[0].transport_type === 'WALKING' && legacyCn.features.chinese === false, legacyCn.features);
+  call(ctx, 'actionUpgradeSchema_', SID, { tripId: TRIP });
+  ck('舊中文標題：升級後改成新標題', s2.get(1, 10) === '交通方式（從上一站到這裡）' && call(ctx, 'actionGetAll_', SID, { tripId: TRIP }).features.chinese === true);
+  ck('交通方式欄標題的註解說明「從上一站出發、到這個地點」與每天第一站不用填', /從上一站出發/.test(s2.notes['1,10']) && /每天第一個地點不用填/.test(s2.notes['1,10']), s2.notes['1,10']);
   ck('升級：重複執行不出錯、不再改名', again.localized.renamed.length === 0 && again.localized.transportConverted === 0);
 
   // 已有同名中文工作表時不改名、不覆蓋

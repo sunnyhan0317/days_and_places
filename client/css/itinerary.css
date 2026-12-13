@@ -78,6 +78,9 @@
 
 .tl-issue { font-size: 0.82rem; color: #8f2f28; background: var(--dp-pink); border: 2px solid var(--dp-ink); border-radius: 12px; padding: 0.25rem 0.7rem; margin-top: 0.5rem; }
 
+.tl-leg { margin: 10px 0 0; }
+.tl-leg-pill { display: inline-block; font-size: .82rem; font-weight: 700; color: var(--dp-ink); background: #fff; border: 2px dashed var(--dp-ink); border-radius: 999px; padding: .05rem .8rem; }
+.tl-item:has(.tl-leg) { padding-bottom: 8px; }
 .tl-name-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 
 /* 今日行程：粉紅標題卡 */

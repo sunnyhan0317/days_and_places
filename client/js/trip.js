@@ -84,6 +84,31 @@
   }
   function hideItinerary() { $('itinerary').classList.add('d-none'); }
 
+  // 天氣、移動時間「為什麼沒顯示」：用一行小字說明原因，讓使用者知道要做什麼（不顯示任何猜測的數字）
+  const hints = {};
+  const HINT_TEXT = {
+    travel: {
+      SCRIPT_OUTDATED: '移動時間：Apps Script 還沒更新到最新版，請依說明重新部署。',
+      NO_MAPS_SERVICE: '移動時間：Apps Script 尚未取得 Google 地圖授權，請執行 setupAuth 並重新部署。',
+      QUOTA: '移動時間：今天的 Google 地圖用量已用完，明天會自動恢復。',
+      UPSTREAM: '移動時間：暫時無法取得，稍後再試。',
+      NO_TRANSPORT: '移動時間：試算表的「交通方式（從上一站到這裡）」欄都是空的。請填在「抵達」那個地點的那一列。',
+      NO_COORDS: '移動時間：有交通方式的地點缺少座標。請在「Google 地圖連結」欄貼上連結。',
+    },
+    weather: {
+      NO_LOCATION: '天氣：找不到旅行地點的位置。請在試算表「Google 地圖連結」欄貼上連結。',
+      UPSTREAM: '天氣：暫時無法取得天氣資料，稍後再試。',
+    },
+  };
+  function setHint(kind, reason) {
+    hints[kind] = (HINT_TEXT[kind] && HINT_TEXT[kind][reason]) || '';
+    const box = $('trip-hints');
+    if (!box) return;
+    const lines = Object.values(hints).filter(Boolean);
+    box.replaceChildren(...lines.map((l) => h('div', { text: l })));
+    box.classList.toggle('d-none', !lines.length);
+  }
+
   // 天氣：預報只涵蓋未來約兩週，已結束或太遠的旅行不查。失敗就安靜地不顯示，不影響行程。
   let weatherAsked = false;
   async function loadWeather() {
@@ -93,7 +118,9 @@
     if (toStart > 15) return;
     weatherAsked = true;
     const res = await apiFetch(`${tripUrl}/weather`);
-    if (res.ok && res.data.available) itin.setWeather(res.data.days);
+    if (res.ok && res.data.available) { itin.setWeather(res.data.days); setHint('weather', ''); }
+    else if (res.ok) setHint('weather', res.data.reason);
+    else setHint('weather', 'UPSTREAM');
   }
 
   // 移動時間：向 Google 地圖估算（經 Apps Script），查不到就不顯示，也不用猜的。
@@ -110,6 +137,9 @@
       if (res.ok && res.data && res.data.ok) {
         travelSig = sig;
         itin.setTravel(res.data.available ? res.data.legs : {});
+        setHint('travel', res.data.available ? (res.data.partial ? res.data.reason : '') : res.data.reason);
+      } else if (res.status !== 401) {
+        setHint('travel', 'UPSTREAM');
       }
     } finally {
       travelBusy = false;
@@ -475,7 +505,7 @@
     }
     if (d.source.upgradeAvailable) {
       const ups = [];
-      if (d.source.upgradeChinese) ups.push('工作表名稱與欄位標題改成中文，並隱藏座標等系統欄位');
+      if (d.source.upgradeChinese) ups.push('工作表名稱與欄位標題改成中文、隱藏座標等系統欄位，交通方式欄標明「從上一站到這裡」');
       if (d.source.upgradeMapUrl) ups.push('新增「Google 地圖連結」欄位（貼上 Google Maps 地點連結，位置與名稱就會自動填入）');
       panel.appendChild(h('div', { class: 'alert alert-info mb-2', text: `這份試算表可以升級：${ups.join('；')}。升級不會刪除或更動你已經填寫的內容。` }));
       const up = h('button', { class: 'btn btn-dp btn-sm mb-3', text: '升級試算表', attrs: { type: 'button' } });

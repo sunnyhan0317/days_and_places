@@ -216,6 +216,20 @@ const DPItinerary = (function () {
       el.summary.textContent = stops.length ? `${parts.join('・')}${note}` : '';
     }
 
+    // 兩個景點之間的移動方式與時間（顯示在兩張卡片中間）。transport_type 填在「抵達」那一列
+    function legText(stop) {
+      const travelMin = S.travel[stop.schedule_id];
+      const bits = [];
+      if (stop.transport_type) bits.push(DPMaps.modeLabel(stop.transport_type));
+      if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（Google 地圖估算）`);
+      return bits.join(' ');
+    }
+    function buildLeg(from, to) {
+      const text = legText(to);
+      if (!text) return null;
+      return h('div', { class: 'tl-leg', attrs: { 'aria-label': `從「${from.place_name}」到「${to.place_name}」：${text}` } }, [h('span', { class: 'tl-leg-pill', text: `↓ ${text}` })]);
+    }
+
     function buildItem(stop, prev) {
       const li = h('li', { class: `tl-item${stop.schedule_id === S.selectedId ? ' active' : ''}`, attrs: { 'data-id': stop.schedule_id } });
       li.appendChild(h('span', { class: 'tl-dot' }));
@@ -228,13 +242,8 @@ const DPItinerary = (function () {
       card.appendChild(nameRow);
 
       const metaParts = [];
-      const travelMin = S.travel[stop.schedule_id];
-      if (stop.transport_type || typeof travelMin === 'number') {
-        const bits = [];
-        if (stop.transport_type) bits.push(DPMaps.modeLabel(stop.transport_type));
-        if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（Google 地圖估算）`);
-        metaParts.push(`前往此地：${bits.join(' ')}`);
-      }
+      // 有上一站時，移動方式顯示在兩張卡片中間；這一天的第一站沒有上一站，才寫在卡片內
+      if (!prev && legText(stop)) metaParts.push(`前往此地：${legText(stop)}`);
       if (stop.stay_duration !== null) metaParts.push(`停留約 ${fmtMinutes(stop.stay_duration)}`);
       if (metaParts.length) card.appendChild(h('div', { class: 'tl-meta', text: metaParts.join('　・　') }));
       if (stop.address) card.appendChild(h('div', { class: 'tl-meta', text: stop.address }));
@@ -279,7 +288,13 @@ const DPItinerary = (function () {
         el.timeline.appendChild(h('div', { class: 'dp-empty', text: '這一天還沒有行程。請在 Google Sheets 的「行程」工作表新增景點。' }));
       } else {
         const ul = h('ul', { class: 'tl' });
-        stops.forEach((s, i) => ul.appendChild(buildItem(s, stops[i - 1])));
+        stops.forEach((s, i) => {
+          const li = buildItem(s, stops[i - 1]);
+          const next = stops[i + 1];
+          const leg = next ? buildLeg(s, next) : null;
+          if (leg) li.appendChild(leg);
+          ul.appendChild(li);
+        });
         el.timeline.appendChild(ul);
       }
       updateMap();
