@@ -1,15 +1,15 @@
-.dp-navbar { background: transparent; border-bottom: 1px solid var(--dp-line); }
-.dp-navbar .dp-brand { font-size: 1.25rem !important; letter-spacing: .16em; }
+.dp-navbar { background: var(--dp-surface); border-bottom: var(--dp-bd); }
+.dp-navbar .dp-brand { font-size: 1.25rem !important; letter-spacing: .06em; }
 
-.dp-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1px solid var(--dp-line); }
+.dp-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: var(--dp-bd); }
 .dp-avatar-fallback {
   width: 44px; height: 44px; border-radius: 50%;
-  background: transparent; color: var(--dp-indigo); border: 1px solid var(--dp-indigo);
-  display: inline-flex; align-items: center; justify-content: center; font-family: "Shippori Mincho", serif;
+  background: var(--dp-pink); color: var(--dp-ink); border: var(--dp-bd);
+  display: inline-flex; align-items: center; justify-content: center; font-family: var(--dp-font); font-weight: 700;
 }
-/* 章節標題：左側一條藍染細線，像手帳的標籤 */
-.dp-section-title { font-size: 1.1rem; padding-left: .7rem; border-left: 3px solid var(--dp-indigo); line-height: 1.3; }
+/* 章節標題：螢光筆底線 */
+.dp-section-title { display: inline-block; font-size: 1.15rem; line-height: 1.5; padding: 0 .2rem; background: linear-gradient(transparent 58%, var(--dp-yellow) 58%, var(--dp-yellow) 92%, transparent 92%); }
 .dp-empty {
-  border: 1px dashed var(--dp-line); border-radius: var(--dp-radius);
-  padding: 1.5rem; text-align: center; color: var(--dp-muted); background: transparent;
+  border: 2px dashed #b9aca2; border-radius: var(--dp-radius);
+  padding: 1.5rem; text-align: center; color: var(--dp-muted); background: rgba(255, 253, 248, .7);
 }

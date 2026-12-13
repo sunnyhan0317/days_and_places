@@ -1,42 +1,55 @@
-/* 旅行卡片：像貼在手帳上的一頁，上緣貼一小段紙膠帶 */
+/* 旅行卡片：粉彩色塊，輪流換色；上緣貼一小段紙膠帶 */
 .trip-card, .trip-hero { position: relative; display: flex; flex-direction: column; }
 .trip-card::before, .trip-hero::before {
-  content: ''; position: absolute; top: -9px; left: 22px; width: 68px; height: 18px; z-index: 2;
-  background: repeating-linear-gradient(135deg, rgba(139,154,126,.55) 0 6px, rgba(139,154,126,.38) 6px 12px);
-  transform: rotate(-2.5deg);
+  content: ''; position: absolute; top: -12px; left: 50%; margin-left: -36px; width: 72px; height: 20px; z-index: 2;
+  background: repeating-linear-gradient(135deg, rgba(240, 163, 182, .75) 0 7px, rgba(251, 224, 230, .85) 7px 14px);
+  transform: rotate(-2deg);
 }
-.trip-card:nth-child(even)::before { left: auto; right: 22px; transform: rotate(2deg); background: repeating-linear-gradient(135deg, rgba(58,82,102,.32) 0 6px, rgba(58,82,102,.2) 6px 12px); }
-.trip-cover { width: 100%; height: 130px; object-fit: cover; display: block; filter: saturate(.8); }
-.trip-card .trip-title { color: var(--dp-ink); text-decoration: none; }
-.trip-card .trip-title:hover { color: var(--dp-indigo); text-decoration: underline; }
+.trip-card:hover { transform: translateY(-2px); box-shadow: 3px 5px 0 var(--dp-ink); }
+.trip-card { transition: transform .12s, box-shadow .12s; }
+:nth-child(5n+1) > .trip-card { background: var(--dp-pink); }
+:nth-child(5n+2) > .trip-card { background: var(--dp-mint); }
+:nth-child(5n+3) > .trip-card { background: var(--dp-lavender); }
+:nth-child(5n+4) > .trip-card { background: var(--dp-sky); }
+:nth-child(5n+5) > .trip-card { background: var(--dp-peach); }
+:nth-child(even) > .trip-card::before { background: repeating-linear-gradient(135deg, rgba(243, 199, 68, .7) 0 7px, rgba(253, 233, 166, .85) 7px 14px); transform: rotate(2deg); }
+.trip-cover { width: 100%; height: 130px; object-fit: cover; display: block; border-bottom: var(--dp-bd); border-radius: 14px 14px 0 0; }
+.trip-card .trip-title { color: var(--dp-ink); text-decoration: none; background: linear-gradient(transparent 62%, rgba(253, 233, 166, .95) 62%); }
+.trip-card .trip-title:hover { color: var(--dp-ink); background: linear-gradient(transparent 62%, rgba(240, 163, 182, .8) 62%); }
 .trip-meta { color: var(--dp-muted); font-size: 0.88rem; }
 
-/* 角色：像一枚小印章 */
+/* 角色：膠囊標籤 */
 .role-badge {
-  display: inline-block; font-size: 0.72rem; padding: 0 0.5rem; line-height: 1.7;
-  border: 1px solid currentColor; border-radius: 2px; background: transparent; color: var(--dp-muted);
-  letter-spacing: .12em;
+  display: inline-block; font-size: 0.74rem; font-weight: 700; padding: 0 .7rem; line-height: 1.7;
+  border: 2px solid var(--dp-ink); border-radius: 999px; background: #fff; color: var(--dp-ink);
+  letter-spacing: .08em; box-shadow: var(--dp-pop-sm);
 }
-.role-owner { color: var(--dp-seal); }
-.role-editor { color: var(--dp-indigo); }
-.role-viewer { color: var(--dp-muted); }
+.role-owner { background: var(--dp-pink); }
+.role-editor { background: var(--dp-sky); }
+.role-viewer { background: var(--dp-mint); }
 
-.sheet-note { font-size: 0.8rem; color: var(--dp-muted); border-left: 2px solid var(--dp-line); padding: 0.1rem 0.6rem; }
+.sheet-note { font-size: 0.8rem; color: var(--dp-muted); border-left: 3px solid var(--dp-ink); padding: 0.1rem 0.6rem; opacity: .9; }
 
-.dp-form .form-control, .dp-form .form-select { background: transparent; }
-.dp-form label.form-label { color: var(--dp-ink); font-size: 0.88rem; letter-spacing: .1em; }
+.dp-form .form-control, .dp-form .form-select { background: #fff; }
+.dp-form label.form-label { color: var(--dp-ink); font-size: 0.9rem; font-weight: 700; letter-spacing: .06em; }
 
-.trip-hero { overflow: visible; }
-.trip-hero img { width: 100%; max-height: 260px; object-fit: cover; display: block; filter: saturate(.8); }
+/* 旅行頁頂部：像手帳的日期標題卡 */
+.trip-hero { overflow: visible; background: var(--dp-pink); }
+.trip-hero img { width: 100%; max-height: 260px; object-fit: cover; display: block; border-bottom: var(--dp-bd); border-radius: 14px 14px 0 0; }
+.trip-hero .trip-meta { color: #6e5d56; }
 
 /* 旅行回顧：一頁手帳 */
 .recap-page { padding: 2rem 1.6rem; }
-.recap-head { border-bottom: 1px solid var(--dp-line); padding-bottom: 1rem; margin-bottom: 1.4rem; }
-.recap-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 1.2rem 1rem; margin-bottom: 1.4rem; }
-.recap-num { font-family: "Shippori Mincho", "Noto Serif TC", serif; font-size: 1.7rem; line-height: 1.2; color: var(--dp-indigo); }
-.recap-label { font-size: .8rem; color: var(--dp-muted); letter-spacing: .1em; }
-.recap-line { font-size: .95rem; padding: .35rem 0; border-bottom: 1px dotted var(--dp-line); }
+.recap-head { border-bottom: 2px dashed var(--dp-line); padding-bottom: 1rem; margin-bottom: 1.4rem; }
+.recap-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+.recap-stats > * { background: var(--dp-yellow); border: var(--dp-bd); border-radius: 14px; box-shadow: var(--dp-pop-sm); padding: .6rem .8rem; }
+.recap-stats > *:nth-child(4n+2) { background: var(--dp-mint); }
+.recap-stats > *:nth-child(4n+3) { background: var(--dp-sky); }
+.recap-stats > *:nth-child(4n+4) { background: var(--dp-pink); }
+.recap-num { font-family: var(--dp-font); font-weight: 700; font-size: 1.7rem; line-height: 1.2; color: var(--dp-ink); }
+.recap-label { font-size: .8rem; color: #6e5d56; letter-spacing: .08em; }
+.recap-line { font-size: .95rem; padding: .35rem 0; border-bottom: 2px dotted var(--dp-line); }
 .recap-stamps { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
-.recap-day { padding: .6rem 0; border-bottom: 1px dotted var(--dp-line); }
-.recap-day-head { font-size: .8rem; color: var(--dp-indigo); letter-spacing: .12em; }
+.recap-day { padding: .6rem 0; border-bottom: 2px dotted var(--dp-line); }
+.recap-day-head { font-size: .8rem; font-weight: 700; color: var(--dp-indigo); letter-spacing: .1em; }
 .recap-day-body { font-size: .95rem; }
