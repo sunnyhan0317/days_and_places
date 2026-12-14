@@ -505,7 +505,7 @@
     }
     if (d.source.upgradeAvailable) {
       const ups = [];
-      if (d.source.upgradeChinese) ups.push('工作表名稱與欄位標題改成中文、隱藏座標等系統欄位，交通方式欄標明「從上一站到這裡」');
+      if (d.source.upgradeChinese) ups.push('工作表名稱與欄位標題改成中文、隱藏座標與更新時間等系統欄位，交通方式欄標明「從上一站到這裡」');
       if (d.source.upgradeMapUrl) ups.push('新增「Google 地圖連結」欄位（貼上 Google Maps 地點連結，位置與名稱就會自動填入）');
       panel.appendChild(h('div', { class: 'alert alert-info mb-2', text: `這份試算表可以升級：${ups.join('；')}。升級不會刪除或更動你已經填寫的內容。` }));
       const up = h('button', { class: 'btn btn-dp btn-sm mb-3', text: '升級試算表', attrs: { type: 'button' } });

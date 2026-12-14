@@ -36,7 +36,7 @@ class Sheet {
   getMaxRows() { return this.maxR; } getMaxColumns() { return this.maxC; }
   insertRowsAfter(_, n) { this.maxR += n; } insertColumnsAfter(_, n) { this.maxC += n; }
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
-  setFrozenRows() {} hideColumns(c) { this.hidden.add(c); } protect() { return { setDescription() {}, setWarningOnly() {}, addEditor() {}, getEditors() { return []; }, removeEditor() {}, canDomainEdit() { return false; }, setDomainEdit() {} }; }
+  setFrozenRows() {} hideColumns(c) { this.hidden.add(c); } hideSheet() { this.sheetHidden = true; } protect() { return { setDescription() {}, setWarningOnly() {}, addEditor() {}, getEditors() { return []; }, removeEditor() {}, canDomainEdit() { return false; }, setDomainEdit() {} }; }
 }
 class Spreadsheet {
   constructor() { this.sheets = []; this.tz = 'Asia/Taipei'; }
@@ -110,10 +110,14 @@ function legacySheet(ss) {
   const heads = Array.from({ length: 17 }, (_, i) => sched.get(1, i + 1));
   ck('新建：交通方式欄標題有註解說明方向', /從上一站出發/.test(sched.notes['1,10']) && /每天第一個地點不用填/.test(sched.notes['1,10']));
   ck('新建：行程標題列是中文', heads[0] === '行程編號' && heads[4] === '地點名稱' && heads[9] === '交通方式（從上一站到這裡）' && heads[16] === 'Google 地圖連結', heads);
+  ck('新建：行程的系統欄（座標、地點代碼、移動時間、更新時間、更新者）都隱藏，使用者欄位沒有被藏', [7, 8, 9, 11, 15, 16].every((c) => sched.hidden.has(c)) && [2, 3, 4, 5, 6, 10, 12, 13, 14, 17].every((c) => !sched.hidden.has(c)) && !sched.hidden.has(1), [...sched.hidden]);
+  ck('新建：旅行資訊的編號與時間欄隱藏、備註的編號與時間欄隱藏', [1, 8, 9].every((c) => ss.getSheetByName('旅行資訊').hidden.has(c)) && [1, 5, 6].every((c) => ss.getSheetByName('備註').hidden.has(c)) && !ss.getSheetByName('備註').hidden.has(3), [...ss.getSheetByName('備註').hidden]);
+  ck('新建：「系統設定」整個工作表隱藏，其他工作表都看得到', ss.getSheetByName('系統設定').sheetHidden === true && ['旅行資訊', '行程', '備註'].every((n) => !ss.getSheetByName(n).sheetHidden));
+  ck('新建：格式版本是 2.1', ss.getSheetByName('系統設定').get(2, 1) === '2.1');
   ck('新建：標題列沒有任何英文代號', heads.every((h) => !/^[a-z_]+$/.test(h)), heads);
   ck('新建：座標、地點代碼、移動時間欄位被隱藏（G H I K）', [7, 8, 9, 11].every((c) => sched.hidden.has(c)) && !sched.hidden.has(10), [...sched.hidden]);
   ck('新建：旅行資訊內容寫入正確', ss.getSheetByName('旅行資訊').get(2, 2) === '京都五日' && ss.getSheetByName('旅行資訊').get(1, 4) === '出發日期');
-  ck('新建：格式版本 2.0', ss.getSheetByName('系統設定').get(2, 1) === '2.0');
+  ck('新建：格式版本 2.1（記在系統設定）', ss.getSheetByName('系統設定').get(2, 1) === '2.1');
   ck('新建：交通方式下拉選單是中文', sched.validations['10'] && sched.validations['10'].built);
 
   // ========== 2. 讀取：中文表單 ==========
@@ -155,6 +159,11 @@ function legacySheet(ss) {
   const legacyCn = call(ctx, 'actionGetAll_', SID, { tripId: TRIP });
   ck('舊中文標題「交通方式」：仍可讀取資料，且標示可升級', legacyCn.schedule.length === 2 && legacyCn.schedule[0].transport_type === 'WALKING' && legacyCn.features.chinese === false, legacyCn.features);
   call(ctx, 'actionUpgradeSchema_', SID, { tripId: TRIP });
+  // 版本落後（2.0，尚未隱藏更新時間等系統欄）：標示可升級，升級後隱藏並記為 2.1
+  const setSheet = ss.getSheetByName('系統設定'); setSheet.set(2, 1, '2.0'); s2.hidden.delete(15); s2.hidden.delete(16);
+  ck('舊版 2.0 格式：仍可讀取，且標示可升級', call(ctx, 'actionGetAll_', SID, { tripId: TRIP }).features.chinese === false);
+  call(ctx, 'actionUpgradeSchema_', SID, { tripId: TRIP });
+  ck('舊版 2.0 升級：隱藏更新時間與更新者、版本記為 2.1、資料不變', s2.hidden.has(15) && s2.hidden.has(16) && setSheet.get(2, 1) === '2.1' && s2.get(2, 5) === '清水寺');
   ck('舊中文標題：升級後改成新標題', s2.get(1, 10) === '交通方式（從上一站到這裡）' && call(ctx, 'actionGetAll_', SID, { tripId: TRIP }).features.chinese === true);
   ck('交通方式欄標題的註解說明「從上一站出發、到這個地點」與每天第一站不用填', /從上一站出發/.test(s2.notes['1,10']) && /每天第一個地點不用填/.test(s2.notes['1,10']), s2.notes['1,10']);
   ck('升級：重複執行不出錯、不再改名', again.localized.renamed.length === 0 && again.localized.transportConverted === 0);
