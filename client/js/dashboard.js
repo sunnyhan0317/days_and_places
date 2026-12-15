@@ -21,7 +21,23 @@
       box.appendChild(h('div', { class: 'col-12' }, [h('div', { class: 'dp-empty', text: emptyText })]));
       return;
     }
-    trips.forEach((t) => box.appendChild(renderTripCard(t, opts)));
+    // 已經結束的旅行（回憶）和還沒結束的分開：結束的收進下方摺疊區
+    const today = DPJournal.localToday();
+    const isPast = (t) => DPJournal.phase(t.startDate, t.endDate, today).phase === 'after';
+    const upcoming = trips.filter((t) => !isPast(t));
+    const past = trips.filter(isPast);
+    const old = document.getElementById(`${containerId}-past`);
+    if (old) old.remove();
+    if (upcoming.length) upcoming.forEach((t) => box.appendChild(renderTripCard(t, opts)));
+    else box.appendChild(h('div', { class: 'col-12' }, [h('div', { class: 'dp-empty', text: '目前沒有進行中或即將出發的旅行。' })]));
+    if (past.length) {
+      const det = h('details', { class: 'trip-past mb-4', attrs: { id: `${containerId}-past` } });
+      det.appendChild(h('summary', { text: `已結束的旅行（${past.length}）` }));
+      const row = h('div', { class: 'row g-3 mt-1' });
+      past.forEach((t) => row.appendChild(renderTripCard(t, opts)));
+      det.appendChild(row);
+      box.after(det);
+    }
   }
 
   async function archive(trip) {

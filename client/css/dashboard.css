@@ -13,3 +13,6 @@
   border: 2px dashed #b9aca2; border-radius: var(--dp-radius);
   padding: 1.5rem; text-align: center; color: var(--dp-muted); background: rgba(255, 253, 248, .7);
 }
+
+.trip-past { border: 2px dashed var(--dp-ink); border-radius: 14px; padding: 0.6rem 1rem; background: rgba(0,0,0,0.03); }
+.trip-past > summary { cursor: pointer; font-weight: 600; }
