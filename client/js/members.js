@@ -111,7 +111,7 @@
         if (!r.ok) flash('變更失敗，請稍後再試。', 'warning');
         else if (r.data.sheet && /failed/.test(r.data.sheet.status)) flash('角色已變更，但 Google 試算表權限同步失敗，請按該成員旁的「重試」。', 'warning');
         else flash('角色已更新。', 'success');
-        load(); loadActivity(false);
+        load(); loadActivity();
       });
       const rv = h('button', { class: 'btn btn-outline-danger btn-sm', text: '撤銷', attrs: { type: 'button' } });
       rv.addEventListener('click', async () => {
@@ -121,7 +121,7 @@
         if (!r.ok) flash('撤銷失敗，請稍後再試。', 'warning');
         else if (r.data.sheet && /failed/.test(r.data.sheet.status)) flash('已撤銷網站存取，但 Google 試算表權限尚未移除成功，請按「重試」或「檢查並同步」。', 'warning');
         else flash('已撤銷。', 'success');
-        load(); loadActivity(false);
+        load(); loadActivity();
       });
       const tr = h('button', { class: 'btn btn-dp-outline btn-sm', text: '轉移擁有權', attrs: { type: 'button' } });
       tr.addEventListener('click', () => transfer(m));
@@ -200,24 +200,21 @@
     return '其他操作';
   }
 
-  let nextCursor = null;
-  async function loadActivity(more) {
-    const q = more && nextCursor ? `?before=${encodeURIComponent(nextCursor)}` : '';
-    const res = await apiFetch(`${base}/activity${q}`);
+  const ACTIVITY_LIMIT = 10; // 只顯示最近 10 筆（資料庫裡的紀錄不會因此被刪除）
+  async function loadActivity() {
+    const more = false;
+    const res = await apiFetch(`${base}/activity`);
     const box = $('activity');
-    if (!more) box.replaceChildren();
+    box.replaceChildren();
     if (!res.ok || !res.data.ok) return box.appendChild(h('div', { class: 'text-muted-dp small', text: '活動紀錄暫時無法載入。' }));
     if (!more && !res.data.entries.length) box.appendChild(h('div', { class: 'dp-empty', text: '還沒有任何活動紀錄。' }));
-    res.data.entries.forEach((e) => {
+    res.data.entries.slice(0, ACTIVITY_LIMIT).forEach((e) => {
       box.appendChild(h('div', { class: 'activity-row' }, [
         h('span', { class: 'activity-time', text: new Date(e.at).toLocaleString('zh-TW', { hour12: false }) }),
         h('span', { text: activityText(e) }),
       ]));
     });
-    nextCursor = res.data.next;
-    $('activity-more').classList.toggle('d-none', !res.data.hasMore);
   }
-  $('activity-more').addEventListener('click', () => loadActivity(true));
 
   // ---- 對帳 ----
   $('sync-btn').addEventListener('click', async () => {
@@ -252,8 +249,8 @@
 
   await Promise.all([
     loadInvite(),
-    DPRequests.renderPending($('requests'), `${base}/requests`, { onChange: () => { load(); loadActivity(false); } }),
+    DPRequests.renderPending($('requests'), `${base}/requests`, { onChange: () => { load(); loadActivity(); } }),
     load(),
-    loadActivity(false),
+    loadActivity(),
   ]);
 })();

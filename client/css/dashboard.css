@@ -16,3 +16,5 @@
 
 .trip-past { border: 2px dashed var(--dp-ink); border-radius: 14px; padding: 0.6rem 1rem; background: rgba(0,0,0,0.03); }
 .trip-past > summary { cursor: pointer; font-weight: 600; }
+
+.activity-summary { cursor: pointer; margin-bottom: 0; }
