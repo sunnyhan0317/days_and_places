@@ -72,6 +72,7 @@
     startDate: t.startDate,
     endDate: t.endDate,
     isOwner,
+    dismissKey: `dp_dismissed_issues_${t.id}`,
     getMapConfig: () => mapConfig,
   });
 

@@ -110,13 +110,31 @@ const DPItinerary = (function () {
     // ---- 移動時間：向 Google 地圖估算，只在查得到時顯示 ----
     function setTravel(legs) { S.travel = legs || {}; if (S.dates.length) renderDay(); }
     // 時間提醒 = 試算表偵測到的問題 + 用 Google 地圖移動時間算出的「移動時間不夠」
-    function issuesOf(stop, prev) {
+    // 「不再提醒」只是這個瀏覽器的顯示偏好（存在 localStorage），不會修改試算表內容
+    const dismissKey = opts.dismissKey || 'dp_dismissed_issues';
+    function loadDismissed() {
+      try { return new Set(JSON.parse(localStorage.getItem(dismissKey) || '[]')); } catch (e) { return new Set(); }
+    }
+    function saveDismissed(set) {
+      try { localStorage.setItem(dismissKey, JSON.stringify([...set])); } catch (e) { /* 無法儲存時，只在這次瀏覽有效 */ }
+    }
+    S.dismissed = loadDismissed();
+    function issueId(stop, i) { return [stop.schedule_id, i.type, i.with_name || i.from_name || ''].join('|'); }
+    function allIssuesOf(stop, prev) {
       const list = (stop.issues || []).slice();
       if (prev) {
         const t = DPJournal.tightIssue(prev, stop, S.travel[stop.schedule_id]);
         if (t) list.push(t);
       }
-      return list;
+      return list.map((i) => Object.assign({}, i, { _id: issueId(stop, i) }));
+    }
+    function issuesOf(stop, prev) {
+      return allIssuesOf(stop, prev).filter((i) => !S.dismissed.has(i._id));
+    }
+    function dismissIssue(id) { S.dismissed.add(id); saveDismissed(S.dismissed); renderDay(); }
+    function restoreDay(stops) {
+      stops.forEach((st, idx) => allIssuesOf(st, stops[idx - 1]).forEach((i) => S.dismissed.delete(i._id)));
+      saveDismissed(S.dismissed); renderDay();
     }
 
     // ---- 天氣（預報只涵蓋未來約兩週，沒有資料的日期不顯示）----
@@ -214,6 +232,13 @@ const DPItinerary = (function () {
       if (flagged) parts.push(`⚠ ${flagged} 個景點有時間提醒`);
       const note = travel ? '（停留時間依試算表加總；移動時間是 Google 地圖的估算）' : (stay ? '（停留時間依試算表已填寫的數值加總）' : '');
       el.summary.textContent = stops.length ? `${parts.join('・')}${note}` : '';
+      const hiddenCount = stops.reduce((a, st, idx) => a + allIssuesOf(st, stops[idx - 1]).filter((i) => S.dismissed.has(i._id)).length, 0);
+      if (hiddenCount) {
+        const back = h('button', { class: 'tl-issue-restore', text: `已隱藏 ${hiddenCount} 則提醒，恢復顯示`, attrs: { type: 'button' } });
+        back.addEventListener('click', () => restoreDay(stops));
+        el.summary.appendChild(document.createTextNode(' '));
+        el.summary.appendChild(back);
+      }
     }
 
     // 兩個景點之間的移動方式與時間（顯示在兩張卡片中間）。transport_type 填在「抵達」那一列
@@ -253,7 +278,14 @@ const DPItinerary = (function () {
         card.appendChild(h('div', { class: 'tl-hint', text: '未填寫座標、地址或 Place ID，以名稱搜尋，位置可能不精確。' }));
       }
 
-      issuesOf(stop, prev).forEach((i) => card.appendChild(h('div', { class: 'tl-issue', text: `⚠ ${issueText(i)}` })));
+      issuesOf(stop, prev).forEach((i) => {
+        const row = h('div', { class: 'tl-issue' });
+        row.appendChild(h('span', { text: `⚠ ${issueText(i)}` }));
+        const off = h('button', { class: 'tl-issue-off', text: '不再提醒', attrs: { type: 'button', title: '只在這個瀏覽器隱藏這則提醒，不會修改試算表' } });
+        off.addEventListener('click', () => dismissIssue(i._id));
+        row.appendChild(off);
+        card.appendChild(row);
+      });
 
       S.notes.filter((n) => n.schedule_id === stop.schedule_id).forEach((n) => {
         card.appendChild(h('div', { class: 'sheet-note mt-2', text: `${n.author ? n.author + '：' : '備註：'}${n.content}` }));
