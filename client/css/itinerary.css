@@ -96,3 +96,10 @@
 .tl-issue-off, .tl-issue-restore { font: inherit; font-size: 0.78rem; background: transparent; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; white-space: nowrap; }
 .tl-issue-restore { color: var(--dp-muted, #7a6a63); margin-left: 0.4rem; }
 .tl-issue-off:hover, .tl-issue-restore:hover { text-decoration-thickness: 2px; }
+
+.tl-past { margin-bottom: 0.9rem; border: 2px dashed var(--dp-ink); border-radius: 12px; padding: 0.4rem 0.8rem; background: rgba(0,0,0,0.03); }
+.tl-past > summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.tl-past[open] > summary { margin-bottom: 0.6rem; }
+.tl-upcoming-title { font-weight: 700; font-size: 0.95rem; margin: 0.4rem 0 0.6rem; }
+.tl-done { opacity: 0.6; }
+.tl-done .tl-dot { background: #bdb2ac; }

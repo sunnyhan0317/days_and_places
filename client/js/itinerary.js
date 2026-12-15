@@ -310,6 +310,28 @@ const DPItinerary = (function () {
       return li;
     }
 
+    // 從第一站開始連續「已經結束」的景點數：有結束時間（或開始＋停留）就依它；都沒有時，下一站已開始就視為結束
+    function countPast(stops, nowMin) {
+      let n = 0;
+      for (let i = 0; i < stops.length; i += 1) {
+        const end = DPJournal.endMinutes(stops[i]);
+        let done = false;
+        if (end !== null) done = end <= nowMin;
+        else if (stops[i + 1]) { const m = /^(\d{1,2}):(\d{2})$/.exec(stops[i + 1].start_time || ''); done = !!m && (+m[1] * 60 + +m[2]) <= nowMin; }
+        if (!done) break;
+        n += 1;
+      }
+      return n;
+    }
+    // 時間會往前走：每分鐘檢查一次，今天的行程狀態有變才重畫
+    let lastPast = -1;
+    setInterval(() => {
+      if (!S.dates.length || S.date !== localToday()) return;
+      const stops = stopsOfDay();
+      const n = countPast(stops, DPJournal.localMinutes());
+      if (n !== lastPast) { lastPast = n; renderDay(); }
+    }, 60000);
+
     function renderDay() {
       const stops = stopsOfDay();
       if (S.selectedId && !stops.some((s) => s.schedule_id === S.selectedId)) { S.selectedId = null; S.mapMode = defaultMode(); }
@@ -319,15 +341,35 @@ const DPItinerary = (function () {
       if (!stops.length) {
         el.timeline.appendChild(h('div', { class: 'dp-empty', text: '這一天還沒有行程。請在 Google Sheets 的「行程」工作表新增景點。' }));
       } else {
-        const ul = h('ul', { class: 'tl' });
-        stops.forEach((s, i) => {
-          const li = buildItem(s, stops[i - 1]);
-          const next = stops[i + 1];
-          const leg = next ? buildLeg(s, next) : null;
-          if (leg) li.appendChild(leg);
-          ul.appendChild(li);
-        });
-        el.timeline.appendChild(ul);
+        // 已經過去的行程與還沒到的分開：今天 → 已結束的收進摺疊區；過去的日子整天標示為已結束
+        const today = localToday();
+        const pastCount = S.date === today ? countPast(stops, DPJournal.localMinutes()) : (S.date < today ? stops.length : 0);
+        const mk = (from, to, cls) => {
+          const ul = h('ul', { class: `tl${cls ? ' ' + cls : ''}` });
+          for (let i = from; i < to; i += 1) {
+            const li = buildItem(stops[i], stops[i - 1]);
+            const next = stops[i + 1];
+            const leg = next && i + 1 < to ? buildLeg(stops[i], next) : null;
+            if (leg) li.appendChild(leg);
+            ul.appendChild(li);
+          }
+          return ul;
+        };
+        if (S.date === today && pastCount > 0 && pastCount < stops.length) {
+          const det = h('details', { class: 'tl-past' });
+          if (S.pastOpen) det.open = true;
+          det.addEventListener('toggle', () => { S.pastOpen = det.open; });
+          det.appendChild(h('summary', { text: `已結束的行程（${pastCount}）` }));
+          det.appendChild(mk(0, pastCount, 'tl-done'));
+          el.timeline.appendChild(det);
+          el.timeline.appendChild(h('div', { class: 'tl-upcoming-title', text: `接下來（${stops.length - pastCount}）` }));
+          el.timeline.appendChild(mk(pastCount, stops.length));
+        } else if (pastCount === stops.length) {
+          el.timeline.appendChild(h('div', { class: 'tl-upcoming-title', text: `已結束的行程（${stops.length}）` }));
+          el.timeline.appendChild(mk(0, stops.length, 'tl-done'));
+        } else {
+          el.timeline.appendChild(mk(0, stops.length));
+        }
       }
       updateMap();
     }
