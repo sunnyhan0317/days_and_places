@@ -393,6 +393,8 @@ async function unlinkDataSource(req, res, next) {
   }
 }
 
+const EXPECTED_SCHEMA_VERSION = '2.1';
+
 // POST /api/trips/:id/data-source/upgrade（僅 Owner）：升級既有試算表（新增地圖連結欄位、改成中文、隱藏系統欄位）並重建觸發器
 async function upgradeDataSource(req, res, next) {
   try {
@@ -406,6 +408,10 @@ async function upgradeDataSource(req, res, next) {
     } catch (err) {
       if (respondKnownError(res, err, req.trip)) return;
       throw err;
+    }
+    // 回傳的格式版本不是最新 → Apps Script 還是舊版（貼了程式碼卻沒有重新部署成「新版本」）
+    if (result.schemaVersion !== EXPECTED_SCHEMA_VERSION) {
+      return res.json({ ok: true, outdatedScript: true, scriptVersion: result.scriptVersion || null, expectedSchemaVersion: EXPECTED_SCHEMA_VERSION });
     }
     const mapUrl = result.mapUrl === 'added' || result.mapUrl === 'present' ? true : (result.mapUrl === 'blocked' ? null : false);
     const localized = result.localized || null;

@@ -444,13 +444,17 @@
     const res = await apiFetch(`${tripUrl}/data-source/upgrade`, { method: 'POST' });
     if (res.status === 401) return location.replace('/login.html');
     if (!res.ok) { btn.disabled = false; return flash('danger', (res.data && res.data.message) || '升級失敗，請稍後再試。'); }
+    if (res.data.outdatedScript) {
+      btn.disabled = false;
+      return flash('warning', `Apps Script 還是舊版${res.data.scriptVersion ? '（' + res.data.scriptVersion + '）' : ''}，所以沒有任何變化。請把最新的 apps-script 程式碼貼上並存檔，再到「部署 → 管理部署作業 → 編輯（鉛筆）→ 版本選『新版本』→ 部署」，然後回來再按一次。`);
+    }
     const parts = [];
     const loc = res.data.localized;
     if (loc && loc.renamed && loc.renamed.length) parts.push('工作表名稱與欄位標題已改成中文，座標等系統欄位已隱藏');
     if (res.data.mapUrl === 'added') parts.push('新增了「Google 地圖連結」欄位，現在可以直接貼上 Google Maps 連結');
     const blocked = res.data.mapUrl === 'blocked';
     if (blocked) parts.push('「行程」的第 17 欄已被其他資料佔用，無法自動新增「Google 地圖連結」欄位，你仍可繼續使用原本的欄位');
-    const msg = parts.length ? `已升級：${parts.join('；')}。` : '試算表已經是最新格式。';
+    const msg = parts.length ? `已升級：${parts.join('；')}。` : '已套用最新格式（隱藏系統欄位）；若試算表仍沒變，請在 Google 試算表按 F5 重新整理。';
     flash(blocked ? 'warning' : 'success', msg);
     loadSchedule(true);
   }
