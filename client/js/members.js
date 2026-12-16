@@ -1,7 +1,8 @@
 (async function () {
   const $ = (id) => document.getElementById(id);
   const id = new URLSearchParams(location.search).get('id');
-  const notFound = () => $('not-found').classList.remove('d-none');
+  const stopPageLoading = startPageLoading('正在載入成員…');
+  const notFound = () => { stopPageLoading(); $('not-found').classList.remove('d-none'); };
   if (!id) return notFound();
   const base = `/api/trips/${encodeURIComponent(id)}`;
 
@@ -11,6 +12,7 @@
   $('trip-title').textContent = tripRes.data.trip.title;
   document.title = `成員與申請管理 | ${tripRes.data.trip.title}`;
   $('back-link').href = `/trip.html?id=${encodeURIComponent(id)}`;
+  stopPageLoading();
   $('content').classList.remove('d-none');
 
   function flash(text, kind) {

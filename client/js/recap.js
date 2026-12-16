@@ -1,7 +1,8 @@
 (async function () {
   const $ = (id) => document.getElementById(id);
   const id = new URLSearchParams(location.search).get('id');
-  const notFound = () => $('not-found').classList.remove('d-none');
+  const stopPageLoading = startPageLoading('正在整理旅行回顧…');
+  const notFound = () => { stopPageLoading(); $('not-found').classList.remove('d-none'); };
   if (!id) return notFound();
   const base = `/api/trips/${encodeURIComponent(id)}`;
 
@@ -16,11 +17,14 @@
   const ph = DPJournal.phase(t.startDate, t.endDate, DPJournal.localToday());
   $('recap-state').textContent = ph.phase === 'after' ? '旅行回顧' : '旅行回顧（旅行還沒結束，目前是預覽）';
   $('content').classList.remove('d-none');
+  const stopRecapLoading = startPageLoading('正在整理旅行回顧…');
+  stopPageLoading();
 
   const [schedRes, memRes, travelRes] = await Promise.all([apiFetch(`${base}/schedule`), apiFetch(`${base}/members`), apiFetch(`${base}/travel`)]);
   const schedule = schedRes.ok && schedRes.data.ok ? schedRes.data.schedule : [];
   // 移動時間由 Google 地圖估算，查得到才加總；查不到就不顯示這一項
   const legs = travelRes.ok && travelRes.data && travelRes.data.available ? travelRes.data.legs : {};
+  stopRecapLoading();
   schedule.forEach((s) => { if (typeof legs[s.schedule_id] === 'number') s.travel_minutes = legs[s.schedule_id]; });
   if (!schedule.length) return $('recap-empty').classList.remove('d-none');
 

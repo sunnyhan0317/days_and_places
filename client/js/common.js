@@ -8,6 +8,35 @@ function h(tag, opts = {}, children = []) {
   return el;
 }
 
+// 載入中圖示（Uiverse.io by Nawsome 的倉鼠跑輪，樣式在 /css/loader.css）。size: 'sm' 為小尺寸
+function loadingBlock(text, size) {
+  const wrap = h('div', { class: `dp-loading${size ? ` dp-loading--${size}` : ''}`, attrs: { role: 'status', 'aria-live': 'polite' } });
+  const hamster = h('div', { class: 'dph-wheel-and-hamster', attrs: { 'aria-hidden': 'true' } }, [
+    h('div', { class: 'dph-wheel' }),
+    h('div', { class: 'dph-hamster' }, [
+      h('div', { class: 'dph-hamster__body' }, [
+        h('div', { class: 'dph-hamster__head' }, [h('div', { class: 'dph-hamster__ear' }), h('div', { class: 'dph-hamster__eye' }), h('div', { class: 'dph-hamster__nose' })]),
+        h('div', { class: 'dph-hamster__limb dph-hamster__limb--fr' }),
+        h('div', { class: 'dph-hamster__limb dph-hamster__limb--fl' }),
+        h('div', { class: 'dph-hamster__limb dph-hamster__limb--br' }),
+        h('div', { class: 'dph-hamster__limb dph-hamster__limb--bl' }),
+        h('div', { class: 'dph-hamster__tail' }),
+      ]),
+    ]),
+    h('div', { class: 'dph-spoke' }),
+  ]);
+  wrap.appendChild(hamster);
+  if (text) wrap.appendChild(h('div', { class: 'dp-loading-text', text }));
+  return wrap;
+}
+// 整頁載入：在 <main> 最上面放一個，回傳關掉它的函式
+function startPageLoading(text) {
+  const main = document.querySelector('main');
+  const el = loadingBlock(text || '載入中…', 'page');
+  if (main) main.prepend(el);
+  return () => el.remove();
+}
+
 const ROLE_LABEL = { Owner: '擁有者', Editor: '編輯者', Viewer: '檢視者' };
 const roleLabel = (r) => ROLE_LABEL[r] || r;
 

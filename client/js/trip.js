@@ -1,7 +1,8 @@
 (async function () {
   const id = new URLSearchParams(location.search).get('id');
   const $ = (sel) => document.getElementById(sel);
-  const notFound = () => $('not-found').classList.remove('d-none');
+  const stopPageLoading = startPageLoading('正在載入旅行…');
+  const notFound = () => { stopPageLoading(); $('not-found').classList.remove('d-none'); };
   if (!id) return notFound();
 
   const tripUrl = `/api/trips/${encodeURIComponent(id)}`;
@@ -55,6 +56,7 @@
   badge.classList.add(`role-${t.role.toLowerCase()}`);
 
   renderCover();
+  stopPageLoading();
   $('trip-content').classList.remove('d-none');
 
   // ---------- 提示訊息 ----------
@@ -261,6 +263,8 @@
   async function loadSchedule(force) {
     if (loading) return;
     loading = true;
+    // 第一次載入、畫面上還沒有行程時，顯示 loading 圖示
+    if (!$('schedule-box').children.length && $('itinerary').classList.contains('d-none')) $('schedule-box').replaceChildren(loadingBlock('正在讀取行程…'));
     try {
       const res = await apiFetch(`${tripUrl}/schedule${force ? '?refresh=1' : ''}`);
       if (res.status === 401) return location.replace('/login.html');

@@ -112,6 +112,10 @@
   }
 
   async function loadTrips() {
+    ['owned-trips', 'joined-trips'].forEach((cid) => {
+      const b = document.getElementById(cid);
+      if (!b.children.length) b.replaceChildren(h('div', { class: 'col-12' }, [loadingBlock('正在載入旅行…', 'sm')]));
+    });
     const res = await apiFetch('/api/trips');
     if (res.status === 401) return location.replace('/login.html');
     if (!res.ok || !res.data.ok) return document.getElementById('page-error').classList.remove('d-none');

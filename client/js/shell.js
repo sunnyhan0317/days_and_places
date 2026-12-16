@@ -133,7 +133,7 @@
         return;
       }
       box.append(title);
-      if (status === 'loading' || status === 'idle') return box.append(el('div', 'dp-wx-note', '正在取得位置與天氣…'));
+      if (status === 'loading' || status === 'idle') return box.append(loadingBlock('正在取得位置與天氣…', 'sm'));
       const msg = {
         ask: '想隨時看到你所在地的天氣嗎？按下按鈕後，瀏覽器會詢問是否允許取得位置。',
         denied: '位置權限被關閉了。到瀏覽器網址列旁的網站設定，把「位置」改為允許後，再按「重試」。',
