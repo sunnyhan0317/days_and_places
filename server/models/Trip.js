@@ -11,7 +11,10 @@ const tripSchema = new mongoose.Schema(
     startDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     endDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     description: { type: String, default: '', trim: true, maxlength: 1000 },
-    coverUrl: { type: String, default: '', trim: true, maxlength: 500 },
+    coverUrl: { type: String, default: '', trim: true, maxlength: 500 }, // 舊版：外部圖片網址（新版改用上傳）
+    // 使用者上傳的封面圖片（前端已縮圖）。select:false：列表與一般查詢不會把圖片資料讀出來
+    coverImage: { type: { data: Buffer, contentType: String }, select: false, default: undefined, _id: false },
+    coverVer: { type: Number, default: 0 }, // 0＝沒有上傳；否則是版本號，用來更新快取
     // Owner 在建立時選擇的 Sheets 方式，Phase 4 才會實際執行
     sheetMode: { type: String, enum: ['new', 'existing'], required: true },
     status: { type: String, enum: ['active', 'archived', 'deleted'], default: 'active' },

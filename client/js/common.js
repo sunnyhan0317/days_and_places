@@ -8,6 +8,36 @@ function h(tag, opts = {}, children = []) {
   return el;
 }
 
+// ---- 封面圖片：在瀏覽器先縮圖壓縮，再上傳（後端會再檢查格式與大小）----
+const COVER_MAX_SIDE = 1600;
+async function resizeImageToBlob(file) {
+  if (!file || !/^image\/(jpeg|png|webp|heic|heif|gif|bmp)$/i.test(file.type || '')) throw new Error('請選擇圖片檔（JPG、PNG、WebP）。');
+  if (file.size > 25 * 1024 * 1024) throw new Error('圖片檔案太大（超過 25 MB），請換一張。');
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { throw new Error('這個圖片格式瀏覽器無法讀取，請改用 JPG 或 PNG。'); }
+  const scale = Math.min(1, COVER_MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; // PNG 透明背景轉 JPEG 時用白色，避免變黑
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('圖片處理失敗，請換一張再試。');
+  return blob;
+}
+async function uploadCover(tripId, file) {
+  const blob = await resizeImageToBlob(file);
+  const res = await fetch(`/api/trips/${encodeURIComponent(tripId)}/cover`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* 非 JSON */ }
+  if (res.status === 401) { location.replace('/login.html'); throw new Error('登入已過期'); }
+  if (!res.ok || !data || !data.ok) throw new Error((data && data.message) || '上傳失敗，請稍後再試。');
+  return data.coverUrl;
+}
+
 // 載入中圖示（Uiverse.io by Nawsome 的倉鼠跑輪，樣式在 /css/loader.css）。size: 'sm' 為小尺寸
 function loadingBlock(text, size) {
   const wrap = h('div', { class: `dp-loading${size ? ` dp-loading--${size}` : ''}`, attrs: { role: 'status', 'aria-live': 'polite' } });

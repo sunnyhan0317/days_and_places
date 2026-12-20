@@ -21,7 +21,7 @@ function serializeTrip(trip, role, sheetStatus = 'not_connected') {
     startDate: trip.startDate,
     endDate: trip.endDate,
     description: trip.description,
-    coverUrl: trip.coverUrl,
+    coverUrl: trip.coverVer ? `/api/trips/${trip.id}/cover?v=${trip.coverVer}` : trip.coverUrl,
     sheetMode: trip.sheetMode,
     sheetStatus,
     role,
@@ -241,7 +241,9 @@ function sheetWriteFailure(err) {
 async function updateTrip(req, res, next) {
   try {
     const trip = req.trip;
-    const { value, errors } = validateTripBasics(req.body || {});
+    const body = req.body || {};
+    // 新版表單不再送 coverUrl（封面改用上傳）：沒送就保留原本的值
+    const { value, errors } = validateTripBasics(Object.prototype.hasOwnProperty.call(body, 'coverUrl') ? body : { ...body, coverUrl: trip.coverVer ? '' : trip.coverUrl });
     if (Object.keys(errors).length) return res.status(400).json({ ok: false, code: 'VALIDATION', errors });
 
     const fields = [...SHEET_FIELDS, 'coverUrl'];

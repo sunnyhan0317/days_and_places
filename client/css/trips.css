@@ -53,3 +53,5 @@
 .recap-day { padding: .6rem 0; border-bottom: 2px dotted var(--dp-line); }
 .recap-day-head { font-size: .8rem; font-weight: 700; color: var(--dp-indigo); letter-spacing: .1em; }
 .recap-day-body { font-size: .95rem; }
+
+.cover-preview { display: block; max-width: 100%; max-height: 180px; margin-top: 0.6rem; border: 2px solid var(--dp-ink, #4b3a35); border-radius: 10px; object-fit: cover; }

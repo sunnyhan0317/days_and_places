@@ -577,7 +577,39 @@
     col('endDate', '結束日期');
     form.appendChild(row);
     add('description', '旅行介紹（選填）', h('textarea', { attrs: { rows: '3', maxlength: '1000' } }));
-    add('coverUrl', '封面圖片網址（選填，需為 https）', h('input', { attrs: { type: 'url', maxlength: '500', placeholder: 'https://' } }));
+    // 封面圖片：選好檔案就立刻上傳（不需按「儲存」）；Owner 專用
+    const coverWrap = h('div', { class: 'mb-3' });
+    const coverPrev = h('img', { class: `cover-preview${t.coverUrl ? '' : ' d-none'}`, attrs: { alt: '封面預覽' } });
+    if (t.coverUrl) coverPrev.src = t.coverUrl;
+    const coverMsg = h('div', { class: 'small mt-1', attrs: { role: 'status' } });
+    const coverInput = h('input', { class: 'd-none', attrs: { type: 'file', accept: 'image/jpeg,image/png,image/webp' } });
+    const coverPick = h('button', { class: 'btn btn-dp-outline btn-sm', text: t.coverUrl ? '更換封面圖片' : '選擇封面圖片', attrs: { type: 'button' } });
+    const coverDel = h('button', { class: `btn btn-dp-outline btn-sm ms-2${t.coverUrl ? '' : ' d-none'}`, text: '移除封面', attrs: { type: 'button' } });
+    const setCover = (url) => {
+      t.coverUrl = url; renderCover();
+      coverPrev.classList.toggle('d-none', !url); if (url) coverPrev.src = url;
+      coverPick.textContent = url ? '更換封面圖片' : '選擇封面圖片';
+      coverDel.classList.toggle('d-none', !url);
+    };
+    coverPick.addEventListener('click', () => coverInput.click());
+    coverInput.addEventListener('change', async () => {
+      const f = coverInput.files[0]; coverInput.value = '';
+      if (!f) return;
+      coverMsg.className = 'small mt-1 text-muted-dp'; coverMsg.textContent = '上傳中…'; coverPick.disabled = true;
+      try { setCover(await uploadCover(t.id, f)); coverMsg.className = 'small mt-1 text-success'; coverMsg.textContent = '封面已更新。'; }
+      catch (e) { coverMsg.className = 'small mt-1 text-danger'; coverMsg.textContent = e.message; }
+      coverPick.disabled = false;
+    });
+    coverDel.addEventListener('click', async () => {
+      coverDel.disabled = true;
+      const r = await apiFetch(`${tripUrl}/cover`, { method: 'DELETE' });
+      coverDel.disabled = false;
+      if (r.ok && r.data && r.data.ok) { setCover(''); coverMsg.className = 'small mt-1 text-success'; coverMsg.textContent = '已移除封面。'; }
+      else { coverMsg.className = 'small mt-1 text-danger'; coverMsg.textContent = '移除失敗，請稍後再試。'; }
+    });
+    coverWrap.append(h('label', { class: 'form-label small mb-1', text: '封面圖片（選填）' }), h('div', {}, [coverPrev]), h('div', { class: 'mt-2' }, [coverPick, coverDel, coverInput]), coverMsg,
+      h('div', { class: 'form-text', text: '選好圖片就會直接上傳，不需要按「儲存」。支援 JPG、PNG、WebP，系統會自動縮小。' }));
+    form.appendChild(coverWrap);
     const linked = t.sheetStatus && t.sheetStatus !== 'not_connected' && t.sheetStatus !== 'pending';
     form.appendChild(h('p', { class: 'dp-dialog-text text-muted-dp', text: linked
       ? '儲存後會同步更新 Google Sheets 的「旅行資訊」工作表。景點與時間等行程內容，請繼續在 Google Sheets 修改。'

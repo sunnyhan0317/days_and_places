@@ -9,6 +9,8 @@ const weatherLimit = rateLimit({ name: 'weather', windowMs: 60 * 1000, max: 20 }
 const travelLimit = rateLimit({ name: 'travel', windowMs: 60 * 1000, max: 6 });
 const { listMembers, listMembersAdmin, changeRole, revokeMember, retryShare, syncPermissions, leaveTrip, transferOwnership, listActivity } = require('../controllers/memberController');
 const join = require('../controllers/joinController');
+const { uploadCover, getCover, deleteCover, MAX_BYTES } = require('../controllers/coverController');
+const rawImage = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: MAX_BYTES });
 
 const router = express.Router();
 
@@ -23,6 +25,10 @@ router.get('/archived', listArchived); // 必須放在 /:id 之前
 router.get('/:id', loadMembership, getTrip);
 // 修改旅行基本資訊（僅 Owner）。這不是行程內容；行程仍只能在 Google Sheets 修改
 router.patch('/:id', loadMembership, requireOwner, updateTrip);
+// 封面圖片：成員可看，僅 Owner 可上傳／移除（旅行基本資訊，不是行程內容）
+router.get('/:id/cover', loadMembership, getCover);
+router.put('/:id/cover', loadMembership, requireOwner, rawImage, uploadCover);
+router.delete('/:id/cover', loadMembership, requireOwner, deleteCover);
 // 已封存的旅行：由控制器自行確認「是 Owner 且旅行已封存」，其他人一律 404
 router.post('/:id/restore', restoreTrip);
 router.delete('/:id', deleteTrip);
