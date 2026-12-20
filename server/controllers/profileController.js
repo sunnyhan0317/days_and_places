@@ -1,5 +1,5 @@
 const { validateName, validateAvatarDataUrl } = require('../utils/profile');
-const { getCurrentWeather, geocodeCity } = require('../services/weather');
+const { getCurrentWeather } = require('../services/weather');
 
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, avatar: u.avatar, avatarCustom: !!u.avatarCustom, hasGoogleAvatar: !!u.googleAvatar });
 
@@ -37,13 +37,7 @@ async function updateMe(req, res, next) {
 // GET /api/users/me/weather?lat=&lng=
 async function weatherHere(req, res, next, deps = {}) {
   try {
-    const { lat, lng, city } = req.query || {};
-    if (typeof city === 'string' && city.trim()) {
-      const g = await (deps.geocodeCity || geocodeCity)(city);
-      if (!g.ok) return res.json({ ok: true, available: false, reason: g.reason });
-      const w = await (deps.getCurrentWeather || getCurrentWeather)({ lat: g.lat, lng: g.lng });
-      return res.json({ ok: true, ...w, place: g.name });
-    }
+    const { lat, lng } = req.query || {};
     const bad = () => res.status(400).json({ ok: false, code: 'BAD_LOCATION', message: '位置資料不正確。' });
     if (lat === undefined || lng === undefined || lat === '' || lng === '') return bad();
     const w = await (deps.getCurrentWeather || getCurrentWeather)({ lat: Number(lat), lng: Number(lng) });

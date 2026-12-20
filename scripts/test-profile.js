@@ -1,7 +1,6 @@
 // 個人資料（名稱、頭像）與「目前位置天氣」測試。不連網、不連資料庫。執行：node scripts/test-profile.js
 const { validateName, validateAvatarDataUrl } = require('../server/utils/profile');
 const { updateMe, weatherHere } = require('../server/controllers/profileController');
-const { geocodeCity } = require('../server/services/weather');
 const { getCurrentWeather, resetHereState } = require('../server/services/weather');
 let pass = 0, fail = 0;
 const ck = (n, c, x) => { c ? pass++ : fail++; console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${!c && x !== undefined ? ' → ' + JSON.stringify(x) : ''}`); };
@@ -117,18 +116,6 @@ const call = async (user, body) => { const res = fakeRes(); await updateMe({ use
   r = await get({ lat: '', lng: '' }, stub); ck('天氣 API：空字串 → 400', r.code === 400 && called === 1);
   r = await get({ lat: 'abc', lng: '1' }, getCurrentWeather); ck('天氣 API：非數字 → 400', r.code === 400 && r.body.code === 'BAD_LOCATION');
 
-  // 城市備案
-  const getC = async (query, deps) => { const res = fakeRes(); await weatherHere({ query }, res, (e) => { throw e; }, deps); return res; };
-  let gotPos = null;
-  r = await getC({ city: '台北' }, { geocodeCity: async () => ({ ok: true, lat: 25.04, lng: 121.53, name: '台北' }), getCurrentWeather: async (p) => { gotPos = p; return { available: true, current: { code: 0, temp: 20 }, days: [] }; } });
-  ck('城市備案：找到城市 → 回傳天氣與地名', r.body.available && r.body.place === '台北' && gotPos.lat === 25.04);
-  r = await getC({ city: 'zzzz' }, { geocodeCity: async () => ({ ok: false, reason: 'NO_LOCATION' }), getCurrentWeather: async () => { throw new Error('不該呼叫'); } });
-  ck('城市備案：找不到城市 → NO_LOCATION，不查天氣', r.body.available === false && r.body.reason === 'NO_LOCATION');
-  const geoOk = await geocodeCity('Taipei', async () => ({ ok: true, json: async () => ({ results: [{ name: 'Taipei', latitude: 25.05, longitude: 121.53 }] }) }));
-  ck('城市備案：geocodeCity 解析結果', geoOk.ok && geoOk.lat === 25.05);
-  ck('城市備案：空白或過長 → BAD_LOCATION', (await geocodeCity('  ')).reason === 'BAD_LOCATION' && (await geocodeCity('x'.repeat(61))).reason === 'BAD_LOCATION');
-  const geoFail = await geocodeCity('Taipei', async () => { throw new Error('net'); });
-  ck('城市備案：外部服務失敗 → UPSTREAM', geoFail.reason === 'UPSTREAM');
 
   console.log(`\n${pass} 通過，${fail} 失敗`);
   process.exit(fail ? 1 : 0);
