@@ -51,8 +51,8 @@ function validateTripBasics(body) {
 
 function validateTripInput(body) {
   const { value, errors } = validateTripBasics(body);
-  value.sheetMode = typeof body.sheetMode === 'string' ? body.sheetMode.trim() : '';
-  if (!['new', 'existing'].includes(value.sheetMode)) errors.sheetMode = '請選擇 Google Sheets 的方式';
+  // 建立旅行時不再選擇 Google Sheets 方式（建立好之後才在旅行頁選）；欄位只是為了相容舊資料，固定為 'new'
+  value.sheetMode = 'new';
   return { value, errors };
 }
 

@@ -47,7 +47,7 @@ const body = (o = {}) => ({ title: '京都', destination: '京都', startDate: '
   ck('驗證：名稱／目的地空白、介紹太長', Object.keys(validateTripBasics(body({ title: ' ', destination: '', description: 'x'.repeat(1001) })).errors).sort().join() === 'description,destination,title');
   ck('驗證：不存在的日期、結束早於開始、超過 366 天', validateTripBasics(body({ startDate: '2026-02-30' })).errors.startDate && validateTripBasics(body({ endDate: '2026-12-01' })).errors.endDate && validateTripBasics(body({ endDate: '2028-01-01' })).errors.endDate);
   ck('驗證：封面必須是 https', validateTripBasics(body({ coverUrl: 'http://x.com/a.jpg' })).errors.coverUrl && !validateTripBasics(body({ coverUrl: 'https://x.com/a.jpg' })).errors.coverUrl);
-  ck('驗證：建立旅行仍要求 sheetMode', validateTripInput({ ...body(), sheetMode: 'x' }).errors.sheetMode && !validateTripInput({ ...body(), sheetMode: 'new' }).errors.sheetMode);
+  ck('驗證：建立旅行不再需要選 sheetMode，沒填也通過', !validateTripInput(body()).errors.sheetMode && validateTripInput(body()).value.sheetMode === 'new' && !validateTripInput({ ...body(), sheetMode: 'x' }).errors.sheetMode);
   ck('驗證：dateRangeError', dateRangeError('2026-12-10', '2026-12-09') && !dateRangeError('2026-12-10', '2026-12-10'));
 
   // ---------- 試算表 → 網站 同步計畫 ----------
@@ -161,6 +161,13 @@ const body = (o = {}) => ({ title: '京都', destination: '京都', startDate: '
   clearCache();
   t = await getTravelTimes({ spreadsheetId: 'S', tripId: 'T1', schedule: [S('a', 'd', 'A', 1, 1, 'WALKING')] }, { call: async () => { throw new Error('不該被呼叫'); }, now: 1 });
   ck('移動時間：沒有可查的路段 → 不呼叫 Apps Script', t.available === true && Object.keys(t.legs).length === 0);
+  clearCache();
+  const noT = [S('a', 'd', 'A', 1, 1, ''), S('b', 'd', 'B', 2, 2, '')];
+  const noC = [S('a', 'd', 'A', null, null, ''), S('b', 'd', 'B', null, null, 'WALKING')];
+  t = await getTravelTimes({ spreadsheetId: 'S', tripId: 'T1', schedule: noT }, { call: async () => { throw new Error('x'); }, now: 1 });
+  ck('移動時間：沒填交通方式 → NO_TRANSPORT（說明原因）', t.available === false && t.reason === 'NO_TRANSPORT');
+  t = await getTravelTimes({ spreadsheetId: 'S', tripId: 'T1', schedule: noC }, { call: async () => { throw new Error('x'); }, now: 1 });
+  ck('移動時間：缺座標 → NO_COORDS（說明原因）', t.available === false && t.reason === 'NO_COORDS');
   clearCache();
   t = await getTravelTimes({ spreadsheetId: 'S', tripId: 'T1', schedule: sched }, { call: async (a, s, p) => ({ available: true, results: { b: 9 }, quotaExceeded: false }), now: 1 });
   const again = await getTravelTimes({ spreadsheetId: 'S', tripId: 'T1', schedule: sched }, { call: okCall, now: 2 });

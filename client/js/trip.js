@@ -293,6 +293,10 @@
   }
 
   // ---------- Owner：連結 Google Sheets ----------
+  // 授權要跳到 Google 再回來：先記住使用者按的是「建立新的」還是「連結既有的」，回來後接續
+  const intentKey = `dp_sheet_intent_${id}`;
+  const setIntent = (v) => { try { sessionStorage.setItem(intentKey, v); } catch (e) { /* 無法記錄時，回來後請使用者再按一次 */ } };
+  const takeIntent = () => { try { const v = sessionStorage.getItem(intentKey); sessionStorage.removeItem(intentKey); return v; } catch (e) { return null; } };
   const GAUTH_MSG = {
     denied: '你取消了 Google 授權。',
     state: '授權驗證已過期，請重新操作。',
@@ -311,7 +315,7 @@
     flash('info', '正在建立 Google Sheets，約需 10 到 30 秒，請不要關閉頁面…');
     const res = await apiFetch(`${tripUrl}/data-source`, { method: 'POST' });
     if (res.status === 401) return location.replace('/login.html');
-    if (res.status === 409 && res.data && res.data.code === 'NEEDS_GOOGLE_AUTH') return location.assign(res.data.authUrl);
+    if (res.status === 409 && res.data && res.data.code === 'NEEDS_GOOGLE_AUTH') { setIntent('new'); return location.assign(res.data.authUrl); }
     if (res.status === 201) {
       flash('success', 'Google Sheets 已建立並連結完成。');
       if (res.data.warnings && res.data.warnings.length) flash('warning', 'Google Sheets 已建立，但部分保護設定未能套用（不影響使用）。');
@@ -339,6 +343,7 @@
   async function onLinkClick(btn, replace = false) {
     if (!lastInfo.googleAuthorized) {
       flash('info', '連結前需要先完成 Google 授權，即將前往授權頁面…');
+      setIntent('link');
       return location.assign(`/api/google/connect?tripId=${encodeURIComponent(id)}`);
     }
     if (!DPPicker.isReady()) {
@@ -353,7 +358,7 @@
       flash('info', '正在檢查試算表…');
       const res = await apiFetch(`${tripUrl}/data-source/link`, { method: 'POST', body: JSON.stringify({ spreadsheetId: picked.id, confirm: false, replace }) });
       if (res.status === 401) return location.replace('/login.html');
-      if (res.status === 409 && res.data && res.data.code === 'NEEDS_GOOGLE_AUTH') return location.assign(res.data.authUrl);
+      if (res.status === 409 && res.data && res.data.code === 'NEEDS_GOOGLE_AUTH') { setIntent('link'); return location.assign(res.data.authUrl); }
       if (!res.ok || !res.data.ok) return flash('danger', (res.data && res.data.message) || '檢查失敗，請稍後再試。');
       hideFlash();
       showLinkConfirm(picked, res.data.check, replace);
@@ -397,7 +402,7 @@
         flash(rel ? 'warning' : 'success', msg);
         return loadSchedule(true);
       }
-      if (res.status === 409 && res.data && res.data.code === 'NEEDS_GOOGLE_AUTH') return location.assign(res.data.authUrl);
+      if (res.status === 409 && res.data && res.data.code === 'NEEDS_GOOGLE_AUTH') { setIntent('link'); return location.assign(res.data.authUrl); }
       flash('danger', (res.data && res.data.message) || '連結失敗，請稍後再試。');
       refreshOwnerPanel();
     });
@@ -491,9 +496,8 @@
         : '連結 Google Sheets 需要你的 Google 授權（僅限本網站建立或你親自選取的檔案，不會讀取你其他的雲端硬碟內容）。' }));
       if (!d.integrationReady) panel.appendChild(h('div', { class: 'alert alert-warning', text: '伺服器尚未完成 Google 整合設定，暫時無法連結。' }));
 
-      const preferLink = t.sheetMode === 'existing';
-      const create = h('button', { class: preferLink ? 'btn btn-dp-outline' : 'btn btn-dp', text: d.googleAuthorized ? '建立新的 Google Sheets' : '授權並建立新的 Google Sheets', attrs: { type: 'button' } });
-      const link = h('button', { class: preferLink ? 'btn btn-dp' : 'btn btn-dp-outline', text: d.googleAuthorized ? '連結既有的 Google Sheets' : '授權並連結既有的 Google Sheets', attrs: { type: 'button' } });
+      const create = h('button', { class: 'btn btn-dp', text: d.googleAuthorized ? '建立新的 Google Sheets' : '授權並建立新的 Google Sheets', attrs: { type: 'button' } });
+      const link = h('button', { class: 'btn btn-dp-outline', text: d.googleAuthorized ? '連結既有的 Google Sheets' : '授權並連結既有的 Google Sheets', attrs: { type: 'button' } });
       create.disabled = link.disabled = !d.integrationReady || d.source.pending;
       create.addEventListener('click', () => createSheet(create));
       link.addEventListener('click', () => onLinkClick(link));
@@ -673,8 +677,10 @@
   if (gauth === 'ok' && isOwner) {
     const info = await apiFetch(`${tripUrl}/data-source`);
     if (info.ok && info.data.ok && !info.data.source.connected) {
-      if (t.sheetMode === 'existing') flash('success', 'Google 授權完成。請按「連結既有的 Google Sheets」選擇你的試算表。');
-      else await createSheet(null);
+      const intent = takeIntent();
+      if (intent === 'new') await createSheet(null);
+      else if (intent === 'link') flash('success', 'Google 授權完成。請按「連結既有的 Google Sheets」選擇你的試算表。');
+      else flash('success', 'Google 授權完成。請選擇要「建立新的 Google Sheets」或「連結既有的 Google Sheets」。');
     }
   }
 

@@ -51,7 +51,6 @@
 
     const body = {};
     fields.forEach((f) => (body[f] = document.getElementById(f).value));
-    body.sheetMode = form.querySelector('input[name="sheetMode"]:checked').value;
 
     const { status, data } = await apiFetch('/api/trips', { method: 'POST', body: JSON.stringify(body) });
     if (status === 401) return location.replace('/login.html');

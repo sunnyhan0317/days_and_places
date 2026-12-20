@@ -58,18 +58,7 @@
         <div id="cover-error" class="text-danger small mt-1"></div>
       </div>
 
-      <fieldset class="mb-4">
-        <legend class="form-label fs-6" style="color: var(--dp-tea-dark);">行程資料來源（Google Sheets）</legend>
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="sheetMode" id="sheetNew" value="new" checked>
-          <label class="form-check-label" for="sheetNew">建立新的 Google Sheets</label>
-        </div>
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="sheetMode" id="sheetExisting" value="existing">
-          <label class="form-check-label" for="sheetExisting">連結既有的 Google Sheets</label>
-        </div>
-        <div class="invalid-feedback d-block" data-error-for="sheetMode"></div>
-      </fieldset>
+      <p class="text-muted-dp small mb-4">建立旅行後，會在旅行頁讓你選擇要「建立新的 Google Sheets」或「連結既有的 Google Sheets」。</p>
 
       <button type="submit" id="submit-btn" class="btn btn-dp">建立旅行計畫</button>
     </form>
