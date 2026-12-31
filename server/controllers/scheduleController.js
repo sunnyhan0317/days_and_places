@@ -6,6 +6,7 @@ const { loadTripData } = require('../services/tripData');
 const { safeMapUrl } = require('../utils/mapUrl');
 const { getWeather } = require('../services/weather');
 const { getTravelTimes } = require('../services/travel');
+const { getTravelTimesAmap } = require('../services/amapTravel');
 const { syncTripFromSheet } = require('../services/tripSync');
 
 const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
@@ -133,7 +134,9 @@ async function getTripTravel(req, res, next) {
     if (!ds || ds.status === 'pending' || !ds.spreadsheetId) return res.json({ ok: true, available: false, reason: 'NO_DATA', legs: {} });
     const result = await loadTripData(ds, {});
     if (!result.data) return res.json({ ok: true, available: false, reason: 'NO_DATA', legs: {} });
-    const t = await getTravelTimes({ spreadsheetId: ds.spreadsheetId, tripId: String(req.trip._id), schedule: result.data.schedule });
+    const t = req.trip.mapProvider === 'amap'
+      ? await getTravelTimesAmap({ schedule: result.data.schedule }, { key: process.env.AMAP_KEY })
+      : await getTravelTimes({ spreadsheetId: ds.spreadsheetId, tripId: String(req.trip._id), schedule: result.data.schedule });
     return res.json({ ok: true, available: t.available, reason: t.reason, legs: t.legs, partial: t.partial });
   } catch (err) {
     return next(err);

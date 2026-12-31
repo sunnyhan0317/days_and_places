@@ -23,6 +23,7 @@ function serializeTrip(trip, role, sheetStatus = 'not_connected') {
     description: trip.description,
     coverUrl: trip.coverVer ? `/api/trips/${trip.id}/cover?v=${trip.coverVer}` : trip.coverUrl,
     sheetMode: trip.sheetMode,
+    mapProvider: trip.mapProvider || 'google',
     sheetStatus,
     role,
   };
@@ -246,8 +247,10 @@ async function updateTrip(req, res, next) {
     const { value, errors } = validateTripBasics(Object.prototype.hasOwnProperty.call(body, 'coverUrl') ? body : { ...body, coverUrl: trip.coverVer ? '' : trip.coverUrl });
     if (Object.keys(errors).length) return res.status(400).json({ ok: false, code: 'VALIDATION', errors });
 
-    const fields = [...SHEET_FIELDS, 'coverUrl'];
-    const changed = fields.filter((f) => (value[f] || '') !== (trip[f] || ''));
+    value.mapProvider = value.mapProvider || trip.mapProvider || 'google'; // 沒送就保留原本的設定
+    const fields = [...SHEET_FIELDS, 'coverUrl', 'mapProvider'];
+    const cur = (f) => (f === 'mapProvider' ? (trip.mapProvider || 'google') : (trip[f] || ''));
+    const changed = fields.filter((f) => (value[f] || '') !== cur(f));
     const ds = await DataSource.findOne({ tripId: trip._id });
     const sheetStatus = ds ? ds.status : 'not_connected';
     if (!changed.length) return res.json({ ok: true, unchanged: true, trip: serializeTrip(trip, req.membership.role, sheetStatus), outOfRange: 0 });

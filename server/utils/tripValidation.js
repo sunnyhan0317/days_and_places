@@ -27,6 +27,7 @@ function validateTripBasics(body) {
     endDate: str(body.endDate),
     description: str(body.description),
     coverUrl: str(body.coverUrl),
+    mapProvider: str(body.mapProvider),
   };
   const errors = {};
 
@@ -41,6 +42,7 @@ function validateTripBasics(body) {
     if (e) errors.endDate = e;
   }
 
+  if (value.mapProvider && !['google', 'amap'].includes(value.mapProvider)) errors.mapProvider = '地圖服務只能選 Google 或高德';
   if (value.coverUrl) {
     let ok = false;
     try { ok = new URL(value.coverUrl).protocol === 'https:' && value.coverUrl.length <= 500; } catch (e) { /* 無效網址 */ }
@@ -53,6 +55,7 @@ function validateTripInput(body) {
   const { value, errors } = validateTripBasics(body);
   // 建立旅行時不再選擇 Google Sheets 方式（建立好之後才在旅行頁選）；欄位只是為了相容舊資料，固定為 'new'
   value.sheetMode = 'new';
+  delete value.mapProvider; // 建立時一律用預設（Google），建立後由擁有者在旅行設定改
   return { value, errors };
 }
 

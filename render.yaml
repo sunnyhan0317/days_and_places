@@ -14,26 +14,30 @@ services:
       - key: NODE_VERSION
         value: 20
       - key: MONGODB_URI
-        sync: mongodb+srv://Sunny:sunny.0317@cluster0.1fp2tbz.mongodb.net/days_and_places
+        sync: false
       - key: SESSION_SECRET
-        sync: e92908f25b807d137013961399a1ddbf789b21fd93095fa168ddbac7bf06c791c4571b881c7e5c4042cfce5796688e65
+        sync: false
       - key: GOOGLE_CLIENT_ID
-        sync: 94722409446-frr2bmhjmo4rs41kku97gj0j89aol842.apps.googleusercontent.com
+        sync: false
       - key: GOOGLE_CLIENT_SECRET
-        sync: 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
+        sync: false
       - key: GOOGLE_REDIRECT_URI
-        sync: https://days-and-places.onrender.com/api/auth/google/callback
+        sync: false
       - key: GOOGLE_SHEETS_REDIRECT_URI
-        sync: https://days-and-places.onrender.com/api/google/callback
+        sync: false
       - key: TOKEN_ENC_KEY
-        sync: 4e03ae5ce95afce62cb2f72b56359402302d113bde0b2df5ffa061dc756fe42a
+        sync: false
       - key: PLATFORM_GOOGLE_EMAIL
-        sync: yihan970317@gmail.com
+        sync: false
       - key: APPS_SCRIPT_URL
-        sync: https://script.google.com/macros/s/AKfycbwaNRLW4GsAxu4ryV89b55gyFZiTqWn1ktDa5SprZfPKz7Km9J1hP5htIjNHpyXYJ91/exec
+        sync: false
       - key: APPS_SCRIPT_HMAC_SECRET
-        sync: 0a489eaff5de91094479a5ec89fc8a68befa391689879ae156b0e2fc5765af4c
+        sync: false
       - key: PICKER_API_KEY
-        sync: AIzaSyAnUG_nHKyhIdzEcWZ-uLJQbt7TnzH21c8
+        sync: false
       - key: MAPS_EMBED_API_KEY
+        sync: false
+      - key: AMAP_KEY
+        sync: false
+      - key: WEATHER_CONTACT
         sync: false

@@ -75,6 +75,7 @@
     endDate: t.endDate,
     isOwner,
     dismissKey: `dp_dismissed_issues_${t.id}`,
+    mapProvider: t.mapProvider || 'google',
     getMapConfig: () => mapConfig,
   });
 
@@ -93,10 +94,12 @@
     travel: {
       SCRIPT_OUTDATED: '移動時間：Apps Script 還沒更新到最新版，請依說明重新部署。',
       NO_MAPS_SERVICE: '移動時間：Apps Script 尚未取得 Google 地圖授權，請執行 setupAuth 並重新部署。',
-      QUOTA: '移動時間：今天的 Google 地圖用量已用完，明天會自動恢復。',
+      QUOTA: '移動時間：今天（或本月）的地圖用量已用完，額度恢復後會自動顯示。',
       UPSTREAM: '移動時間：暫時無法取得，稍後再試。',
       NO_TRANSPORT: '移動時間：試算表的「交通方式（從上一站到這裡）」欄都是空的。請填在「抵達」那個地點的那一列。',
       NO_COORDS: '移動時間：有交通方式的地點缺少座標。請在「Google 地圖連結」欄貼上連結。',
+      NO_AMAP_KEY: '移動時間：這個旅行選了高德地圖，但伺服器還沒設定高德金鑰（環境變數 AMAP_KEY）。',
+      BAD_KEY: '移動時間：高德金鑰無法使用，請確認 Key 的服務平台是「Web 服務」，並檢查是否啟用。',
     },
     weather: {
       NO_LOCATION: '天氣：找不到旅行地點的位置。請在試算表「Google 地圖連結」欄貼上連結。',
@@ -151,13 +154,14 @@
 
   // 旅行基本資訊有變（網頁編輯，或試算表的「旅行資訊」被修改而網站同步）：更新畫面
   function applyTripBasics(b) {
-    const keys = ['title', 'destination', 'startDate', 'endDate', 'description', 'coverUrl'];
+    const keys = ['title', 'destination', 'startDate', 'endDate', 'description', 'coverUrl', 'mapProvider'];
     const diff = keys.filter((k) => b[k] !== undefined && b[k] !== t[k]);
     if (!diff.length) return;
     const datesChanged = diff.includes('startDate') || diff.includes('endDate');
     t = { ...t, ...Object.fromEntries(diff.map((k) => [k, b[k]])) };
     renderTripHeader();
     if (diff.includes('coverUrl')) renderCover();
+    if (diff.includes('mapProvider')) { travelSig = null; setTimeout(() => loadSchedule(true), 0); } // 換了地圖服務：重新查移動時間
     itin.setTrip(t);
     if (datesChanged || diff.includes('destination')) { weatherAsked = false; loadWeather(); }
   }
@@ -565,6 +569,9 @@
     };
     add('title', '旅行名稱', h('input', { attrs: { maxlength: '80', autocomplete: 'off' } }));
     add('destination', '目的地', h('input', { attrs: { maxlength: '80', autocomplete: 'off' } }));
+    const providerSel = h('select', {}, [h('option', { text: 'Google 地圖（預設）', attrs: { value: 'google' } }), h('option', { text: '高德地圖（適合中國境內的旅行）', attrs: { value: 'amap' } })]);
+    providerSel.classList.add('form-select');
+    add('mapProvider', '地圖服務', providerSel, '決定「移動時間」向哪一家估算，以及景點卡片上多不多一個「在高德地圖開啟」。高德需要伺服器已設定高德金鑰，且只建議用在中國境內的旅行。');
     const row = h('div', { class: 'row g-3 mb-0' });
     const col = (key, label) => {
       const c = h('div', { class: 'col-6' });

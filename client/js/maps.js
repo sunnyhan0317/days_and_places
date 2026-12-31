@@ -131,5 +131,12 @@ const DPMaps = (function () {
     return safeMapUrl(stop.map_url) || placeUrl(stop, destination);
   }
 
-  return { safeMapUrl, openUrl, modeLabel, isApproximate, dominantMode, placeUrl, legUrl, dayRouteUrl, embedPlaceUrl, embedRouteUrl, MAX_URL_WAYPOINTS };
+  // 「在高德地圖開啟」：有座標用座標（高德座標系），否則用名稱搜尋。網址格式為高德官方的 uri.amap.com
+  function amapUrl(stop) {
+    const name = encodeURIComponent(stop.place_name || '');
+    if (hasCoords(stop)) return `https://uri.amap.com/marker?position=${stop.longitude},${stop.latitude}&name=${name}&coordinate=gaode&callnative=0`;
+    return `https://uri.amap.com/search?keyword=${name}&callnative=0`;
+  }
+
+  return { amapUrl, safeMapUrl, openUrl, modeLabel, isApproximate, dominantMode, placeUrl, legUrl, dayRouteUrl, embedPlaceUrl, embedRouteUrl, MAX_URL_WAYPOINTS };
 })();

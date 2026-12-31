@@ -102,6 +102,7 @@ const DPItinerary = (function () {
     // 旅行名稱以外的基本資訊被修改（網頁編輯，或試算表改了而網站同步）時，更新日期範圍與目的地
     function setTrip(t) {
       opts.destination = t.destination;
+      opts.mapProvider = t.mapProvider || 'google';
       S.start = t.startDate;
       S.end = t.endDate;
       if (S.schedule.length) update(S.schedule, S.notes);
@@ -230,7 +231,7 @@ const DPItinerary = (function () {
       if (cats.length > 1) parts.push(cats.map((c) => `${c.label} ${c.count}`).join('、'));
       const flagged = stops.filter((s, i) => issuesOf(s, stops[i - 1]).length).length;
       if (flagged) parts.push(`⚠ ${flagged} 個景點有時間提醒`);
-      const note = travel ? '（停留時間依試算表加總；移動時間是 Google 地圖的估算）' : (stay ? '（停留時間依試算表已填寫的數值加總）' : '');
+      const note = travel ? '（停留時間依試算表加總；移動時間是' + (opts.mapProvider === 'amap' ? '高德' : 'Google') + ' 地圖的估算）' : (stay ? '（停留時間依試算表已填寫的數值加總）' : '');
       el.summary.textContent = stops.length ? `${parts.join('・')}${note}` : '';
       const hiddenCount = stops.reduce((a, st, idx) => a + allIssuesOf(st, stops[idx - 1]).filter((i) => S.dismissed.has(i._id)).length, 0);
       if (hiddenCount) {
@@ -246,7 +247,7 @@ const DPItinerary = (function () {
       const travelMin = S.travel[stop.schedule_id];
       const bits = [];
       if (stop.transport_type) bits.push(DPMaps.modeLabel(stop.transport_type));
-      if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（Google 地圖估算）`);
+      if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（${opts.mapProvider === 'amap' ? '高德' : 'Google'} 地圖估算）`);
       return bits.join(' ');
     }
     function buildLeg(from, to) {
@@ -300,8 +301,13 @@ const DPItinerary = (function () {
         class: 'tl-link', text: '在 Google Maps 開啟',
         attrs: { href: DPMaps.openUrl(stop, opts.destination), target: '_blank', rel: 'noopener noreferrer' },
       });
-      [navLink, openLink].forEach((a) => a.addEventListener('click', (e) => e.stopPropagation()));
+      const links = [navLink, openLink];
       actions.append(navLink, openLink);
+      if (opts.mapProvider === 'amap') {
+        const amap = h('a', { class: 'tl-link', text: '在高德地圖開啟', attrs: { href: DPMaps.amapUrl(stop), target: '_blank', rel: 'noopener noreferrer' } });
+        links.push(amap); actions.append(amap);
+      }
+      links.forEach((a) => a.addEventListener('click', (e) => e.stopPropagation()));
       card.appendChild(actions);
 
       card.addEventListener('click', () => selectStop(stop.schedule_id));

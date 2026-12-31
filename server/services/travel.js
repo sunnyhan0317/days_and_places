@@ -3,7 +3,7 @@
 // 只用「同一天、相鄰兩站、後一站有填交通方式、兩站都有座標」的組合。
 const { callAppsScript, AppsScriptError } = require('./appsScript');
 
-const MODES = new Set(['WALKING', 'DRIVING', 'TRANSIT', 'BICYCLING']);
+const { legKey, buildLegs, whyNoLegs } = require('./travelLegs');
 const TTL_MS = 24 * 60 * 60 * 1000;
 const CHUNK = 15;          // 與 Apps Script 的單次上限一致
 const MAX_LEGS = 30;       // 單次請求最多查幾段（超過的下次再查，已查過的會用快取）
@@ -12,34 +12,13 @@ const cache = new Map();   // legKey -> { at, minutes }（minutes 可為 null，
 const cacheGet = (k, now) => { const e = cache.get(k); return e && now - e.at < TTL_MS ? e : null; };
 const cacheSet = (k, minutes, now) => { if (cache.size > 5000) cache.clear(); cache.set(k, { at: now, minutes }); };
 
-const validCoord = (lat, lng) => typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
-  && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-const r4 = (n) => Math.round(n * 1e4) / 1e4;
-const legKey = (from, to, mode) => `${from.lat},${from.lng}>${to.lat},${to.lng}:${mode}`;
-
-// 純函式：由已排序的行程組出要查的路段。schedule 的順序＝日期、開始時間、排序（Apps Script 已排好）
-function buildLegs(schedule) {
-  const legs = [];
-  const lastOfDay = {};
-  (schedule || []).forEach((s) => {
-    const prev = lastOfDay[s.date];
-    lastOfDay[s.date] = s;
-    if (!prev) return;
-    if (!MODES.has(s.transport_type)) return;
-    if (!validCoord(prev.latitude, prev.longitude) || !validCoord(s.latitude, s.longitude)) return;
-    legs.push({
-      key: s.schedule_id,
-      from: { lat: r4(prev.latitude), lng: r4(prev.longitude) },
-      to: { lat: r4(s.latitude), lng: r4(s.longitude) },
-      mode: s.transport_type,
-    });
-  });
-  return legs;
-}
-
 // 回傳 { available, reason?, legs: { schedule_id: 分鐘 }, partial }
 async function getTravelTimes({ spreadsheetId, tripId, schedule }, { call = callAppsScript, now = Date.now() } = {}) {
   const all = buildLegs(schedule);
+  if (!all.length) {
+    const why = whyNoLegs(schedule);
+    return { available: !why, reason: why, legs: {}, partial: false };
+  }
   const wanted = all.slice(0, MAX_LEGS);
   const out = {};
   const misses = [];
@@ -81,4 +60,4 @@ async function getTravelTimes({ spreadsheetId, tripId, schedule }, { call = call
 
 function clearCache() { cache.clear(); }
 
-module.exports = { getTravelTimes, buildLegs, clearCache };
+module.exports = { getTravelTimes, buildLegs, whyNoLegs, clearCache };

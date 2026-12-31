@@ -29,6 +29,8 @@ const env = {
   pickerApiKey: process.env.PICKER_API_KEY,
   // 選填：Google Maps Embed API 金鑰。未設定時地圖使用備用嵌入方式
   mapsEmbedApiKey: process.env.MAPS_EMBED_API_KEY,
+  // 選填：高德地圖「Web 服務」金鑰（只在伺服器使用，不送到前端）。未設定時，選了高德的旅行不會顯示移動時間
+  amapKey: process.env.AMAP_KEY,
   platformEmail: (process.env.PLATFORM_GOOGLE_EMAIL || '').trim().toLowerCase(),
 };
 env.isProd = env.nodeEnv === 'production';
