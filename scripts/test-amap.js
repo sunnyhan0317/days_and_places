@@ -92,6 +92,41 @@ const base = (f) => ({ key: 'TESTKEY', fetchImpl: f, gapMs: 0 });
   ck('驗證：mapProvider 只接受 google／amap', validateTripBasics({ ...body, mapProvider: 'amap' }).errors.mapProvider === undefined && !!validateTripBasics({ ...body, mapProvider: 'baidu' }).errors.mapProvider);
   ck('建立旅行時忽略 mapProvider（預設 Google）', validateTripInput({ ...body, mapProvider: 'amap' }).value.mapProvider === undefined);
 
+  // ---- JS API 安全密鑰代理 ----
+  const Module = require('module');
+  const origLoad = Module._load;
+  Module._load = function (request) {
+    if (request === 'express') return { Router: () => ({ get() {} }) };
+    if (request === '../middleware/requireAuth') return { requireAuth: (q, s, n) => n() };
+    if (request === '../middleware/rateLimit') return { rateLimit: () => (q, s, n) => n() };
+    if (request === '../config/env') return { amapJsSecurityCode: 'SECRET123', amapJsKey: 'JSKEY' };
+    return origLoad.apply(this, arguments);
+  };
+  const svc = require('../server/routes/amapService');
+  Module._load = origLoad;
+  const mkRes = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, type() { return r; }, send(b) { r.body = b; return r; }, json(b) { r.body = b; return r; } }; return r; };
+  let seen = null;
+  const fakeFetch = async (u) => { seen = u; return { ok: true, text: async () => '{"status":"1"}' }; };
+  let res = mkRes();
+  await svc.proxy({ path: '/v3/place/text', query: { keywords: '咖啡', key: 'JSKEY', jscode: 'EVIL' } }, res, () => {}, { fetchImpl: fakeFetch, secret: 'SECRET123' });
+  ck('代理：轉給高德並由伺服器補上安全密鑰，前端自帶的 jscode 被丟掉', res.code === 200 && /^https:\/\/restapi\.amap\.com\/v3\/place\/text\?/.test(seen) && seen.includes('jscode=SECRET123') && !seen.includes('EVIL') && seen.includes('key=JSKEY'), seen);
+  seen = null; res = mkRes();
+  await svc.proxy({ path: '/../../etc/passwd', query: {} }, res, () => {}, { fetchImpl: fakeFetch, secret: 'S' });
+  ck('代理：不合法的路徑一律 404，不發請求', res.code === 404 && seen === null);
+  res = mkRes();
+  await svc.proxy({ path: '/v9/x', query: {} }, res, () => {}, { fetchImpl: fakeFetch, secret: 'S' });
+  ck('代理：只放行 v3 / v4 / v5', res.code === 404);
+  res = mkRes();
+  await svc.proxy({ path: '/v3/place/text', query: {} }, res, () => {}, { fetchImpl: fakeFetch, secret: '' });
+  ck('代理：沒設定安全密鑰 → 503', res.code === 503);
+  res = mkRes();
+  await svc.proxy({ path: '/v3/place/text', query: {} }, res, () => {}, { fetchImpl: async () => { throw new Error('x'); }, secret: 'S' });
+  ck('代理：高德連不上 → 502，不洩漏內容', res.code === 502 && res.body.code === 'UPSTREAM');
+  const front2 = ['client/js/amapmap.js', 'client/js/itinerary.js', 'client/js/trip.js'].map((p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8')).join('\n');
+  ck('前端沒有安全密鑰（只有代理位址）', !/securityJsCode|AMAP_JS_SECURITY_CODE/.test(front2) && /serviceHost/.test(front2));
+  const mapsRoute = fs.readFileSync(path.join(__dirname, '../server/routes/maps.js'), 'utf8');
+  ck('設定端點只在 Key 與安全密鑰都有時才提供高德，且不回傳安全密鑰', /amapJsKey && env\.amapJsSecurityCode/.test(mapsRoute) && !/amap:[^\n]*amapJsSecurityCode\s*[,}]/.test(mapsRoute.replace(/env\.amapJsKey && env\.amapJsSecurityCode \?/, '')));
+
   console.log(`\n${pass} 通過，${fail} 失敗`);
   process.exit(fail ? 1 : 0);
 })();

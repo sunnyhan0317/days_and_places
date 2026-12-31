@@ -23,11 +23,14 @@ async function start() {
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          'script-src': ["'self'", 'https://cdn.jsdelivr.net', 'https://apis.google.com', 'https://accounts.google.com'],
+          'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net', 'https://apis.google.com', 'https://accounts.google.com', 'https://webapi.amap.com', 'https://*.amap.com'],
+          // 高德地圖（WebGL 向量地圖）會用 Web Worker（blob:）處理資料
+          'worker-src': ["'self'", 'blob:'],
+          'child-src': ["'self'", 'blob:'],
           // Google Picker 會用行內樣式定位視窗與設定清單大小，必須允許 'unsafe-inline'（僅限樣式，腳本仍嚴格限制來源）
           'style-src': ["'self'", 'https:', "'unsafe-inline'"],
           'frame-src': ["'self'", 'https://docs.google.com', 'https://accounts.google.com', 'https://content.googleapis.com', 'https://apis.google.com', 'https://www.google.com', 'https://maps.google.com'],
-          'connect-src': ["'self'", 'https://accounts.google.com', 'https://apis.google.com', 'https://content.googleapis.com', 'https://www.googleapis.com'],
+          'connect-src': ["'self'", 'https://*.amap.com', 'https://*.autonavi.com', 'blob:', 'https://accounts.google.com', 'https://apis.google.com', 'https://content.googleapis.com', 'https://www.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
           'img-src': ["'self'", 'data:', 'https:'],
           'upgrade-insecure-requests': env.isProd ? [] : null,
@@ -53,6 +56,7 @@ async function start() {
   app.use('/api/invites', require('./routes/invites'));
   app.use('/api/requests', require('./routes/requests'));
   app.use('/api/maps', require('./routes/maps'));
+  app.use('/api/amap-service', require('./routes/amapService'));
   app.use('/api', notFoundApi);
 
   // ---- 前端靜態檔 ----

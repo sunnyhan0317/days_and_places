@@ -31,6 +31,10 @@ const env = {
   mapsEmbedApiKey: process.env.MAPS_EMBED_API_KEY,
   // 選填：高德地圖「Web 服務」金鑰（只在伺服器使用，不送到前端）。未設定時，選了高德的旅行不會顯示移動時間
   amapKey: process.env.AMAP_KEY,
+  // 選填：高德「Web 端（JS API）」Key 與安全密鑰，用來在網頁上顯示高德互動地圖。
+  // JS API 的 Key 依高德設計會出現在瀏覽器（靠網域白名單限制）；安全密鑰只留在伺服器，由代理補上。
+  amapJsKey: process.env.AMAP_JS_KEY,
+  amapJsSecurityCode: process.env.AMAP_JS_SECURITY_CODE,
   platformEmail: (process.env.PLATFORM_GOOGLE_EMAIL || '').trim().toLowerCase(),
 };
 env.isProd = env.nodeEnv === 'production';

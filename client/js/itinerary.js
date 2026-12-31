@@ -72,7 +72,7 @@ const DPItinerary = (function () {
     const $ = (id) => document.getElementById(id);
     const el = {
       tabs: $('day-tabs'), summary: $('day-summary'), timeline: $('timeline'),
-      frame: $('map-frame'), empty: $('map-empty'), caption: $('map-caption'),
+      amap: $('amap-box'), frame: $('map-frame'), empty: $('map-empty'), caption: $('map-caption'),
       btnStop: $('map-btn-stop'), btnDay: $('map-btn-day'), dayLink: $('map-day-link'),
       linkNote: $('map-link-note'), mapNote: $('map-note'), panel: $('map-panel'),
       today: $('today-panel'), weather: $('day-weather'),
@@ -231,7 +231,7 @@ const DPItinerary = (function () {
       if (cats.length > 1) parts.push(cats.map((c) => `${c.label} ${c.count}`).join('、'));
       const flagged = stops.filter((s, i) => issuesOf(s, stops[i - 1]).length).length;
       if (flagged) parts.push(`⚠ ${flagged} 個景點有時間提醒`);
-      const note = travel ? '（停留時間依試算表加總；移動時間是' + (opts.mapProvider === 'amap' ? '高德' : 'Google') + ' 地圖的估算）' : (stay ? '（停留時間依試算表已填寫的數值加總）' : '');
+      const note = travel ? '（停留時間依試算表加總；移動時間是' + (opts.mapProvider === 'amap' ? '高德地圖' : 'Google 地圖') + '的估算）' : (stay ? '（停留時間依試算表已填寫的數值加總）' : '');
       el.summary.textContent = stops.length ? `${parts.join('・')}${note}` : '';
       const hiddenCount = stops.reduce((a, st, idx) => a + allIssuesOf(st, stops[idx - 1]).filter((i) => S.dismissed.has(i._id)).length, 0);
       if (hiddenCount) {
@@ -247,7 +247,7 @@ const DPItinerary = (function () {
       const travelMin = S.travel[stop.schedule_id];
       const bits = [];
       if (stop.transport_type) bits.push(DPMaps.modeLabel(stop.transport_type));
-      if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（${opts.mapProvider === 'amap' ? '高德' : 'Google'} 地圖估算）`);
+      if (typeof travelMin === 'number') bits.push(`約 ${fmtMinutes(travelMin)}（${opts.mapProvider === 'amap' ? '高德地圖' : 'Google 地圖'}估算）`);
       return bits.join(' ');
     }
     function buildLeg(from, to) {
@@ -380,7 +380,19 @@ const DPItinerary = (function () {
       updateMap();
     }
 
+    let amapFailed = false;
+    function useAmap(cfg) { return opts.mapProvider === 'amap' && cfg && cfg.amap && !amapFailed; }
+    function showAmap(cfg, stops, mode) {
+      el.empty.classList.add('d-none');
+      el.frame.classList.add('d-none');
+      el.amap.classList.remove('d-none');
+      DPAmap.render(el.amap, cfg.amap, { stops, selectedId: S.selectedId, mode, onSelect: (id) => selectStop(id) })
+        .then((r) => { el.mapNote.textContent = r.missing ? `有 ${r.missing} 個景點沒有座標，地圖上不會顯示。` : ''; })
+        .catch(() => { amapFailed = true; el.amap.classList.add('d-none'); updateMap(); el.mapNote.textContent = '高德地圖載入失敗，已改用 Google 地圖。請確認高德 Key 與網域白名單設定。'; });
+    }
+
     function setFrame(url) {
+      el.amap.classList.add('d-none');
       if (!url) { el.frame.classList.add('d-none'); el.empty.classList.remove('d-none'); return; }
       el.empty.classList.add('d-none');
       el.frame.classList.remove('d-none');
@@ -399,9 +411,19 @@ const DPItinerary = (function () {
       el.mapNote.textContent = '';
 
       if (!stops.length) {
+        el.amap.classList.add('d-none');
         setFrame(null);
         el.caption.textContent = '';
         el.dayLink.classList.add('d-none');
+        el.linkNote.textContent = '';
+        return;
+      }
+
+      if (useAmap(cfg) && stops.some((s) => typeof s.latitude === 'number' && typeof s.longitude === 'number')) {
+        showAmap(cfg, stops, mode);
+        const stopNow = stops.find((s) => s.schedule_id === S.selectedId) || stops[0];
+        el.caption.textContent = mode === 'day' ? `當日景點（${stops.length} 站，依順序以虛線連接，不是實際道路路線）` : stopNow.place_name;
+        el.dayLink.classList.add('d-none'); // 每張景點卡片都有「在高德地圖開啟」
         el.linkNote.textContent = '';
         return;
       }

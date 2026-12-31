@@ -11,6 +11,8 @@ router.get('/config', requireAuth, (req, res) => {
     ok: true,
     provider: env.mapsEmbedApiKey ? 'embed-api' : 'fallback',
     key: env.mapsEmbedApiKey || null,
+    // 高德互動地圖：沒設定 Key 與安全密鑰就是 null，前端會退回 Google 地圖
+    amap: env.amapJsKey && env.amapJsSecurityCode ? { key: env.amapJsKey, serviceHost: '/api/amap-service' } : null,
   });
 });
 

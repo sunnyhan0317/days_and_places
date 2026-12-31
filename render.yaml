@@ -39,5 +39,9 @@ services:
         sync: false
       - key: AMAP_KEY
         sync: false
+      - key: AMAP_JS_KEY
+        sync: false
+      - key: AMAP_JS_SECURITY_CODE
+        sync: false
       - key: WEATHER_CONTACT
         sync: false
