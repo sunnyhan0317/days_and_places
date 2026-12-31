@@ -20,15 +20,18 @@ async function proxy(req, res, next, deps = {}) {
     if (!PATH_OK.test(path)) return res.status(404).json({ ok: false, code: 'NOT_FOUND' });
 
     const qs = new URLSearchParams();
+    let cb = false;
     Object.entries(req.query || {}).forEach(([k, v]) => {
       if (k === 'jscode' || Array.isArray(v) || typeof v !== 'string') return; // 不接受前端自帶的 jscode
+      if (k === 'callback') { if (!/^[A-Za-z0-9_.$]{1,64}$/.test(v)) return; cb = true; } // callback 只接受單純的函式名稱
       qs.append(k, v);
     });
     qs.set('jscode', secret);
     const f = deps.fetchImpl || globalThis.fetch;
     const up = await f(`${UPSTREAM}${path}?${qs.toString()}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
     const text = await up.text();
-    res.status(up.ok ? 200 : 502).type('application/json').send(text);
+    // 高德 JS API 會用 <script> 以 JSONP 呼叫（帶 callback）：這時必須回 JavaScript 型別，瀏覽器才肯執行
+    res.status(up.ok ? 200 : 502).type(cb ? 'application/javascript' : 'application/json').send(text);
   } catch (err) {
     res.status(502).json({ ok: false, code: 'UPSTREAM' });
   }

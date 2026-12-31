@@ -1,5 +1,6 @@
 const path = require('path');
 const express = require('express');
+const { relaxScriptSrc } = require('./utils/csp');
 const helmet = require('helmet');
 
 const env = require('./config/env');
@@ -38,6 +39,14 @@ async function start() {
       },
     })
   );
+  // 高德互動地圖需要較寬鬆的 script-src：只對旅行頁、且已設定高德 JS Key 時放寬，其餘頁面不變
+  app.use((req, res, next) => {
+    if (env.amapJsKey && (req.path === '/trip.html' || req.path === '/trip')) {
+      const csp = res.getHeader('Content-Security-Policy');
+      if (csp) res.setHeader('Content-Security-Policy', relaxScriptSrc(String(csp)));
+    }
+    next();
+  });
   app.use(express.json({ limit: '100kb' }));
 
   // ---- API ----
